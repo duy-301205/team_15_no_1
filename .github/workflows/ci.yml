@@ -1,0 +1,73 @@
+name: CI
+
+on:
+  push:
+    branches: [main, 'feature/**']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: PHP and MariaDB
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      db:
+        image: mariadb:10.11
+        env:
+          # Match the starter PDO configuration on this disposable runner.
+          MARIADB_ALLOW_EMPTY_ROOT_PASSWORD: "1"
+        ports:
+          - 127.0.0.1:3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s --health-timeout=5s --health-retries=15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.6'
+          extensions: pdo_mysql, mbstring
+          coverage: none
+      - name: Check PHP syntax
+        run: find final-api -type f -name '*.php' -print0 | xargs -0 -n1 php -l
+      - name: Import schema and sample data
+        run: |
+          docker exec -i ${{ job.services.db.id }} mariadb -uroot < database/schema.sql
+          docker exec -i ${{ job.services.db.id }} mariadb -uroot < database/seed.sql
+      - name: Verify PDO connection and T2 data
+        run: |
+          php <<'PHP'
+          <?php
+          require 'final-api/app/common/db.php';
+          foreach (['admins', 'users', 'classrooms', 'device_types'] as $table) {
+              if (!db()->query("SELECT 1 FROM $table LIMIT 1")->fetchColumn()) {
+                  throw new RuntimeException("Missing sample data in $table");
+              }
+          }
+          PHP
+
+  frontend:
+    name: Vue build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: final-frontend
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+          cache: npm
+          cache-dependency-path: final-frontend/package-lock.json
+      - run: npm ci
+      - run: npm run build

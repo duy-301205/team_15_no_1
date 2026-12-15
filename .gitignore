@@ -1,0 +1,21 @@
+# Local configuration
+.env
+.env.*
+!.env.example
+
+# Editor and operating system files
+.idea/
+.vscode/*
+!.vscode/extensions.json
+.DS_Store
+Thumbs.db
+
+# Runtime logs and PHP dependencies
+*.log
+/final-api/vendor/
+
+# Uploaded files (keep directory placeholders)
+/final-api/web/avatar/*
+/final-api/web/borrow/*
+/final-api/web/device/*
+!/final-api/web/*/.gitkeep
