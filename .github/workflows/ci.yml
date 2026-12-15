@@ -12,7 +12,7 @@ permissions:
 
 jobs:
   backend:
-    name: PHP and MariaDB
+    name: PHP và MySQL
     runs-on: ubuntu-latest
     timeout-minutes: 10
     services:
