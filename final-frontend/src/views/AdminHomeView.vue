@@ -17,7 +17,7 @@ const menuGroups = [
     key: 'classrooms',
     title: 'Phòng học',
     items: [
-      { key: 'classrooms-search', label: 'Tìm kiếm' },
+      { key: 'classrooms-search', to: { name: 'classrooms-search' }, label: 'Tìm kiếm' },
       { key: 'classrooms-create', label: 'Thêm mới' },
     ],
   },

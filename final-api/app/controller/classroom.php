@@ -14,7 +14,12 @@ class ClassroomController
 
     public function index(array $query): never
     {
-        $keyword = search_keyword($query);
+        try {
+            $keyword = search_keyword($query);
+        } catch (ApiException) {
+            $message = 'Từ khóa phải là chuỗi UTF-8 hợp lệ và không quá 100 ký tự.';
+            throw new ApiException(422, $message, ['q' => $message]);
+        }
         $building = $query['building'] ?? '';
         if (!in_array($building, ['', 'A5', 'T3', 'T4', 'T5'], true)) {
             throw new ApiException(422, 'Dữ liệu tìm kiếm không hợp lệ.', [
@@ -23,7 +28,17 @@ class ClassroomController
         }
 
         $query['per_page'] ??= 10;
-        $pagination = pagination_params($query);
+        try {
+            $pagination = pagination_params($query);
+        } catch (ApiException $error) {
+            $field = array_key_first($error->errors);
+            $message = match ($field) {
+                'page' => 'Số trang phải là số nguyên dương.',
+                'per_page' => 'Chỉ được chọn 10 hoặc 20 dòng mỗi trang.',
+                default => 'Số trang không được vượt quá 1.000.000 và mỗi trang chỉ được có 10 hoặc 20 dòng.',
+            };
+            throw new ApiException(422, $message, [$field => $message]);
+        }
         if (!in_array($pagination['per_page'], [10, 20], true)) {
             throw new ApiException(422, 'Số dòng mỗi trang không hợp lệ.', [
                 'per_page' => 'Chỉ được chọn 10 hoặc 20 dòng.',
@@ -75,7 +90,13 @@ if (realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === realpath(__FILE__)) {
 
     $controller = new ClassroomController(new ClassroomModel(db()));
     if ($method === 'DELETE') {
-        $controller->destroy(positive_integer($_GET['id'] ?? null, 'id'));
+        try {
+            $id = positive_integer($_GET['id'] ?? null, 'id');
+        } catch (ApiException) {
+            $message = 'ID phòng học phải là số nguyên dương.';
+            throw new ApiException(422, $message, ['id' => $message]);
+        }
+        $controller->destroy($id);
     }
     $controller->index($_GET);
 }
