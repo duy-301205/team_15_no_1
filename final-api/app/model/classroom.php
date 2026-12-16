@@ -69,6 +69,30 @@ class ClassroomModel
         return $row;
     }
 
+    public function existsInBuilding(string $name, string $building): bool
+    {
+        $statement = $this->db->prepare(
+            'SELECT 1 FROM classrooms WHERE name = :name AND building = :building LIMIT 1'
+        );
+        $statement->execute(['name' => $name, 'building' => $building]);
+        return $statement->fetchColumn() !== false;
+    }
+
+    public function create(array $data): int
+    {
+        $statement = $this->db->prepare(
+            'INSERT INTO classrooms (name, building, description, avatar) '
+            . 'VALUES (:name, :building, :description, :avatar)'
+        );
+        $statement->execute([
+            'name' => $data['name'],
+            'building' => $data['building'],
+            'description' => $data['description'],
+            'avatar' => $data['avatar'],
+        ]);
+        return (int) $this->db->lastInsertId();
+    }
+
     public function hasTransactions(int $id): bool
     {
         $statement = $this->db->prepare('SELECT 1 FROM transactions WHERE classroom_id = :id LIMIT 1');
