@@ -67,6 +67,10 @@ function prepareRequestInit(body, headers) {
   }
 }
 
+function isPlainObject(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+}
+
 async function parseApiResponse(response) {
   if (response.status === 204) {
     return {
@@ -91,14 +95,16 @@ async function parseApiResponse(response) {
     }
   }
 
-  const isObjectPayload = payload !== null && typeof payload === 'object' && !Array.isArray(payload)
-  if (response.ok && isJsonContent && !isInvalidJson && isObjectPayload && payload.success !== false) {
+  const isObjectPayload = isPlainObject(payload)
+  const hasValidFormat = isJsonContent && !isInvalidJson && isObjectPayload && typeof payload.success === 'boolean'
+
+  if (response.ok && hasValidFormat && payload.success === true) {
     return payload
   }
 
   const data = isObjectPayload ? payload : {}
   const status = response.status || data.code || 500
-  const isFormatError = response.ok && (!isJsonContent || isInvalidJson || !isObjectPayload)
+  const isFormatError = response.ok && !hasValidFormat
   const message = isFormatError
     ? 'Phản hồi từ máy chủ không đúng định dạng JSON.'
     : data.message || 'Đã xảy ra lỗi khi xử lý yêu cầu.'

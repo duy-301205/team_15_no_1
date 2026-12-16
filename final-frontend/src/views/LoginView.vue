@@ -43,7 +43,7 @@ function validateForm() {
     fieldErrors.password = 'Hãy nhập password'
     valid = false
   } else if (password.value.length < 6) {
-    fieldErrors.password = 'Hãy nhập password tối thiểu 6 ký tự'
+    fieldErrors.password = 'Hãy nhập mật khẩu tối thiểu 6 ký tự'
     valid = false
   }
 
