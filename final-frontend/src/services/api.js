@@ -50,6 +50,67 @@ export function buildApiUrl(path, params = null) {
   return url.toString()
 }
 
+function prepareRequestInit(body, headers) {
+  const requestHeaders = { ...headers }
+  const isFormData = typeof FormData !== 'undefined' && body instanceof FormData
+
+  if (body === undefined || isFormData || typeof body === 'string') {
+    return { requestHeaders, requestBody: body }
+  }
+
+  if (!requestHeaders['Content-Type']) {
+    requestHeaders['Content-Type'] = 'application/json'
+  }
+  return {
+    requestHeaders,
+    requestBody: JSON.stringify(body),
+  }
+}
+
+async function parseApiResponse(response) {
+  if (response.status === 204) {
+    return {
+      success: true,
+      code: 204,
+      message: '',
+      data: null,
+      errors: {},
+    }
+  }
+
+  const contentType = (response.headers.get('content-type') || '').toLowerCase()
+  const isJsonContent = contentType.includes('application/json')
+
+  let payload = null
+  let isInvalidJson = false
+  if (isJsonContent) {
+    try {
+      payload = await response.json()
+    } catch {
+      isInvalidJson = true
+    }
+  }
+
+  const isObjectPayload = payload !== null && typeof payload === 'object' && !Array.isArray(payload)
+  if (response.ok && isJsonContent && !isInvalidJson && isObjectPayload && payload.success !== false) {
+    return payload
+  }
+
+  const data = isObjectPayload ? payload : {}
+  const status = response.status || data.code || 500
+  const isFormatError = response.ok && (!isJsonContent || isInvalidJson || !isObjectPayload)
+  const message = isFormatError
+    ? 'Phản hồi từ máy chủ không đúng định dạng JSON.'
+    : data.message || 'Đã xảy ra lỗi khi xử lý yêu cầu.'
+
+  throw new ApiError(message, {
+    status,
+    code: data.code || status,
+    errors: data.errors || {},
+    data: data.data ?? null,
+  })
+}
+
 /**
  * Gửi HTTP request tới Backend PHP.
  * @param {string} path Đường dẫn API (vd: '/app/controller/auth.php?action=login')
@@ -66,16 +127,7 @@ export async function request(path, options = {}) {
   } = options
 
   const url = buildApiUrl(path, params)
-  const requestHeaders = { ...headers }
-  let requestBody = body
-
-  const isFormData = typeof FormData !== 'undefined' && body instanceof FormData
-  if (body !== undefined && !isFormData && typeof body !== 'string') {
-    requestBody = JSON.stringify(body)
-    if (!requestHeaders['Content-Type']) {
-      requestHeaders['Content-Type'] = 'application/json'
-    }
-  }
+  const { requestHeaders, requestBody } = prepareRequestInit(body, headers)
 
   let response
   try {
@@ -94,52 +146,15 @@ export async function request(path, options = {}) {
     })
   }
 
-  if (response.status === 204) {
-    return {
-      success: true,
-      code: 204,
-      message: '',
-      data: null,
-      errors: {},
-    }
-  }
-
-  let payload = null
-  let isInvalidJson = false
-  const contentType = (response.headers.get('content-type') || '').toLowerCase()
-  if (contentType.includes('application/json')) {
-    try {
-      payload = await response.json()
-    } catch {
-      isInvalidJson = true
-    }
-  }
-
-  const hasValidObjectPayload = payload !== null && typeof payload === 'object' && !Array.isArray(payload)
-
-  if (!response.ok || !hasValidObjectPayload || isInvalidJson || payload.success === false) {
-    const status = response.status || (hasValidObjectPayload ? payload.code : 0) || 500
-    const isFormatError = response.ok && (!contentType.includes('application/json') || isInvalidJson || !hasValidObjectPayload)
-    const message = isFormatError
-      ? 'Phản hồi từ máy chủ không đúng định dạng JSON.'
-      : (hasValidObjectPayload && payload.message) || 'Đã xảy ra lỗi khi xử lý yêu cầu.'
-    const errors = hasValidObjectPayload ? (payload.errors || {}) : {}
-    const apiError = new ApiError(message, {
-      status,
-      code: (hasValidObjectPayload && payload.code) ? payload.code : status,
-      errors,
-      data: hasValidObjectPayload ? (payload.data ?? null) : null,
-    })
-
+  try {
+    return await parseApiResponse(response)
+  } catch (error) {
     // Chỉ xóa phiên khi gặp 401 ở API được bảo vệ; không tự động đăng xuất khi gặp 403.
-    if (status === 401 && !skipUnauthorizedHandler && unauthorizedHandler) {
-      unauthorizedHandler(apiError)
+    if (error instanceof ApiError && error.status === 401 && !skipUnauthorizedHandler && unauthorizedHandler) {
+      unauthorizedHandler(error)
     }
-
-    throw apiError
+    throw error
   }
-
-  return payload
 }
 
 export const api = {
