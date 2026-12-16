@@ -1,23 +1,88 @@
 import { createRouter, createWebHistory } from 'vue-router'
-import HomeView from '../views/HomeView.vue'
+import { useAuth } from '@/composables/useAuth'
+import { setUnauthorizedHandler } from '@/services/api'
+import LoginView from '@/views/LoginView.vue'
+import AdminHomeView from '@/views/AdminHomeView.vue'
+import UserHomeView from '@/views/UserHomeView.vue'
+
+const routes = [
+  {
+    path: '/',
+    name: 'root',
+    redirect: '/login',
+  },
+  {
+    path: '/login',
+    name: 'login',
+    component: LoginView,
+    meta: { guestOnly: true },
+  },
+  {
+    path: '/admin',
+    name: 'admin-home',
+    component: AdminHomeView,
+    meta: { requiresAuth: true, role: 'admin' },
+  },
+  {
+    path: '/user',
+    name: 'user-home',
+    component: UserHomeView,
+    meta: { requiresAuth: true, role: 'user' },
+  },
+  {
+    path: '/:pathMatch(.*)*',
+    redirect: '/',
+  },
+]
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
-  routes: [
-    {
-      path: '/',
-      name: 'home',
-      component: HomeView,
-    },
-    {
-      path: '/about',
-      name: 'about',
-      // route level code-splitting
-      // this generates a separate chunk (About.[hash].js) for this route
-      // which is lazy-loaded when the route is visited.
-      component: () => import('../views/AboutView.vue'),
-    },
-  ],
+  routes,
+})
+
+function getHomePathByRole(role) {
+  if (role === 'admin') {
+    return '/admin'
+  }
+  if (role === 'user') {
+    return '/user'
+  }
+  return '/login'
+}
+
+// Khi API được bảo vệ trả 401 (hết phiên hoặc bị khóa), xóa trạng thái xác thực và về /login.
+setUnauthorizedHandler(() => {
+  const { clearAuth } = useAuth()
+  clearAuth()
+  if (router.currentRoute.value.path !== '/login') {
+    router.replace('/login')
+  }
+})
+
+router.beforeEach(async (to) => {
+  const { isAuthenticated, role, ensureSession } = useAuth()
+
+  // Luôn kiểm tra phiên qua API me khi tải hoặc reload trang trước khi render route.
+  await ensureSession()
+
+  if (to.path === '/') {
+    return isAuthenticated.value ? getHomePathByRole(role.value) : '/login'
+  }
+
+  if (to.meta.requiresAuth) {
+    if (!isAuthenticated.value) {
+      return '/login'
+    }
+    if (to.meta.role && to.meta.role !== role.value) {
+      return { path: '/login', query: { reason: 'forbidden' } }
+    }
+  }
+
+  if (to.meta.guestOnly && isAuthenticated.value && to.query.reason !== 'forbidden') {
+    return getHomePathByRole(role.value)
+  }
+
+  return true
 })
 
 export default router
