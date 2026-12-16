@@ -73,7 +73,11 @@ function deleteImage(string $name, string $directory): bool
     }
     $path = $directory . '/' . $name;
     if (!file_exists($path)) {
-        return true;
+        // Sau khi thư mục được tạo lại, PHP có thể vẫn giữ đường dẫn cũ của thư mục cha.
+        clearstatcache(true);
+        if (!file_exists($path)) {
+            return true;
+        }
     }
     if (!is_file($path) || !@unlink($path)) {
         error_log('Không thể xóa ảnh: ' . $name);
