@@ -158,6 +158,13 @@ if (realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === realpath(__FILE__)) {
 
     $controller = new ClassroomController(new ClassroomModel(db()));
     if ($method === 'POST') {
+        // Khi vượt post_max_size, PHP bỏ cả $_POST và $_FILES trước khi chạy controller.
+        $maxPostBytes = ini_parse_quantity(ini_get('post_max_size'));
+        $requestBytes = (int) ($_SERVER['CONTENT_LENGTH'] ?? 0);
+        if ($maxPostBytes > 0 && $requestBytes > $maxPostBytes) {
+            throw new ApiException(413, 'Dung lượng yêu cầu quá lớn. Vui lòng chọn ảnh nhỏ hơn và thử lại.');
+        }
+
         $avatar = $_FILES['avatar'] ?? null;
         match ($_GET['action'] ?? null) {
             'validate' => $controller->validate($_POST, $avatar),
