@@ -3,13 +3,13 @@ declare(strict_types=1);
 
 function db(): PDO
 {
-    // Reuse one connection per request instead of opening one for every query.
+    // Tái sử dụng một kết nối trong mỗi request thay vì mở mới ở từng câu truy vấn.
     static $connection = null;
     if ($connection instanceof PDO) {
         return $connection;
     }
 
-    // Update these settings for your local MySQL database.
+    // Cập nhật các thông số này cho cơ sở dữ liệu MySQL/MariaDB cục bộ của bạn.
     $config = [
         'host' => '127.0.0.1',
         'port' => 3306,

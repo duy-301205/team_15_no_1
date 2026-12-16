@@ -21,7 +21,7 @@ function auth_init(): void
         'cookie_samesite' => 'Lax',
         'cookie_path' => '/',
     ])) {
-        throw new RuntimeException('Cannot start session.');
+        throw new RuntimeException('Không thể khởi tạo phiên đăng nhập.');
     }
 }
 
@@ -30,7 +30,7 @@ function auth_login(array $account): array
 {
     auth_init();
     if (!session_regenerate_id(true)) {
-        throw new RuntimeException('Cannot renew session.');
+        throw new RuntimeException('Không thể làm mới phiên đăng nhập.');
     }
 
     $account['logged_in_at'] = date('Y-m-d H:i');

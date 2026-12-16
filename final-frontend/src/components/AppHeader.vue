@@ -165,7 +165,7 @@ onUnmounted(() => {
             role="menuitem"
             @click="handleProfileClick"
           >
-            My Profile
+            Hồ sơ
           </button>
           <button
             type="button"
@@ -174,7 +174,7 @@ onUnmounted(() => {
             :disabled="isLoggingOut"
             @click="handleLogout"
           >
-            {{ isLoggingOut ? 'Đang đăng xuất...' : 'Logout' }}
+            {{ isLoggingOut ? 'Đang đăng xuất...' : 'Đăng xuất' }}
           </button>
         </div>
       </div>

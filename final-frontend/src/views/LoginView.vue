@@ -32,15 +32,15 @@ function validateForm() {
   fieldErrors.password = ''
 
   if (trimmedLogin === '') {
-    fieldErrors.login = 'Hãy nhập login id'
+    fieldErrors.login = 'Hãy nhập tên đăng nhập'
     valid = false
   } else if (trimmedLogin.length < 4) {
-    fieldErrors.login = 'Hãy nhập login id tối thiểu 4 ký tự'
+    fieldErrors.login = 'Hãy nhập tên đăng nhập tối thiểu 4 ký tự'
     valid = false
   }
 
   if (password.value === '') {
-    fieldErrors.password = 'Hãy nhập password'
+    fieldErrors.password = 'Hãy nhập mật khẩu'
     valid = false
   } else if (password.value.length < 6) {
     fieldErrors.password = 'Hãy nhập mật khẩu tối thiểu 6 ký tự'
@@ -120,7 +120,7 @@ async function handleSubmit() {
               class="form-control"
               :class="{ 'is-invalid': Boolean(fieldErrors.login) }"
               autocomplete="username"
-              placeholder="Nhập login id hoặc email"
+              placeholder="Nhập tên đăng nhập hoặc email"
               :disabled="isSubmitting"
             />
           </div>

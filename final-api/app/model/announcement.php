@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-// The model only queries the database; it does not read $_GET/$_POST or output JSON.
+// Model chỉ truy vấn cơ sở dữ liệu; không đọc $_GET/$_POST hoặc xuất JSON.
 class AnnouncementModel
 {
     private PDO $db;
@@ -13,7 +13,7 @@ class AnnouncementModel
 
     public function search(string $keyword, array $pagination): array
     {
-        // Escape LIKE wildcards so % and _ in the keyword are treated as literal characters.
+        // Escape các ký tự đại diện LIKE để % và _ trong từ khóa được xử lý như ký tự thường.
         $pattern = '%' . str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $keyword) . '%';
         $where = " WHERE title LIKE :title ESCAPE '!' OR content LIKE :content ESCAPE '!'";
 
@@ -68,7 +68,7 @@ class AnnouncementModel
             . 'updated_at = CURRENT_TIMESTAMP WHERE id = :id'
         );
         $statement->execute(['title' => $data['title'], 'content' => $data['content'], 'id' => $id]);
-        // Do not infer a 404 from rowCount(): saving unchanged values may return 0.
+        // Không suy ra lỗi 404 từ rowCount(): lưu lại giá trị không đổi vẫn có thể trả về 0.
         return $this->find($id);
     }
 
