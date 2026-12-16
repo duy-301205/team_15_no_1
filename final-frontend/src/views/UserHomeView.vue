@@ -49,7 +49,11 @@ function handlePendingFeature(label) {
             <h2 class="menu-group-title">{{ group.title }}</h2>
             <ul class="menu-group-list">
               <li v-for="item in group.items" :key="item.key">
+                <RouterLink v-if="item.to" :to="item.to" class="menu-item-btn">
+                  <span>{{ item.label }}</span>
+                </RouterLink>
                 <button
+                  v-else
                   type="button"
                   class="menu-item-btn"
                   @click="handlePendingFeature(item.label)"

@@ -1,9 +1,10 @@
 <script setup>
-import { reactive, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { onMounted, reactive, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { useAuth } from '@/composables/useAuth'
 import { ApiError } from '@/services/api'
 
+const route = useRoute()
 const router = useRouter()
 const { login } = useAuth()
 
@@ -15,6 +16,12 @@ const generalError = ref('')
 const fieldErrors = reactive({
   login: '',
   password: '',
+})
+
+onMounted(() => {
+  if (route.query.reason === 'forbidden') {
+    generalError.value = 'Bạn không có quyền truy cập trang vừa yêu cầu.'
+  }
 })
 
 function validateForm() {

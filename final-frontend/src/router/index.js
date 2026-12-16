@@ -74,11 +74,11 @@ router.beforeEach(async (to) => {
       return '/login'
     }
     if (to.meta.role && to.meta.role !== role.value) {
-      return getHomePathByRole(role.value)
+      return { path: '/login', query: { reason: 'forbidden' } }
     }
   }
 
-  if (to.meta.guestOnly && isAuthenticated.value) {
+  if (to.meta.guestOnly && isAuthenticated.value && to.query.reason !== 'forbidden') {
     return getHomePathByRole(role.value)
   }
 

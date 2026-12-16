@@ -3,7 +3,7 @@
  * Tự động gửi kèm session cookie (credentials: 'include') và chuẩn hóa phản hồi JSON từ Backend PHP.
  */
 
-export const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000').replace(/\/+$/, '')
+export const API_BASE_URL = (import.meta.env?.VITE_API_BASE_URL || 'http://127.0.0.1:8000').replace(/\/+$/, '')
 
 export class ApiError extends Error {
   constructor(message, { status = 0, code = 0, errors = {}, data = null, isNetworkError = false } = {}) {
@@ -94,25 +94,41 @@ export async function request(path, options = {}) {
     })
   }
 
+  if (response.status === 204) {
+    return {
+      success: true,
+      code: 204,
+      message: '',
+      data: null,
+      errors: {},
+    }
+  }
+
   let payload = null
-  const contentType = response.headers.get('content-type') || ''
+  let isInvalidJson = false
+  const contentType = (response.headers.get('content-type') || '').toLowerCase()
   if (contentType.includes('application/json')) {
     try {
       payload = await response.json()
     } catch {
-      payload = null
+      isInvalidJson = true
     }
   }
 
-  if (!response.ok || (payload && payload.success === false)) {
-    const status = response.status || payload?.code || 500
-    const message = payload?.message || 'Đã xảy ra lỗi khi xử lý yêu cầu.'
-    const errors = payload?.errors || {}
+  const hasValidObjectPayload = payload !== null && typeof payload === 'object' && !Array.isArray(payload)
+
+  if (!response.ok || !hasValidObjectPayload || isInvalidJson || payload.success === false) {
+    const status = response.status || (hasValidObjectPayload ? payload.code : 0) || 500
+    const isFormatError = response.ok && (!contentType.includes('application/json') || isInvalidJson || !hasValidObjectPayload)
+    const message = isFormatError
+      ? 'Phản hồi từ máy chủ không đúng định dạng JSON.'
+      : (hasValidObjectPayload && payload.message) || 'Đã xảy ra lỗi khi xử lý yêu cầu.'
+    const errors = hasValidObjectPayload ? (payload.errors || {}) : {}
     const apiError = new ApiError(message, {
       status,
-      code: payload?.code ?? status,
+      code: (hasValidObjectPayload && payload.code) ? payload.code : status,
       errors,
-      data: payload?.data ?? null,
+      data: hasValidObjectPayload ? (payload.data ?? null) : null,
     })
 
     // Chỉ xóa phiên khi gặp 401 ở API được bảo vệ; không tự động đăng xuất khi gặp 403.
@@ -123,13 +139,7 @@ export async function request(path, options = {}) {
     throw apiError
   }
 
-  return payload ?? {
-    success: true,
-    code: response.status,
-    message: '',
-    data: null,
-    errors: {},
-  }
+  return payload
 }
 
 export const api = {

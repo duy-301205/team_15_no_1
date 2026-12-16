@@ -62,7 +62,7 @@ npm run dev -- --host 127.0.0.1 --port 5173
 
 Frontend sẽ chạy tại: `http://127.0.0.1:5173`
 
-> **Lưu ý quan trọng về Session Cookie:**  
+> **Lưu ý quan trọng về Session Cookie:**
 > Luôn sử dụng đồng nhất hostname `127.0.0.1` cho cả Frontend (`http://127.0.0.1:5173`) và Backend (`http://127.0.0.1:8000`) để trình duyệt gửi kèm cookie phiên `final_course_session` (`credentials: 'include'`). Nếu cần đổi URL Backend, cấu hình biến môi trường `VITE_API_BASE_URL` trong `final-frontend/`.
 
 ### Build bản production

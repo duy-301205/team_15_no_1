@@ -22,6 +22,7 @@ const { user, isAdmin, isUser, logout } = useAuth()
 
 const isDropdownOpen = ref(false)
 const isLoggingOut = ref(false)
+const logoutError = ref('')
 const avatarLoadFailed = ref(false)
 const accountMenuRef = ref(null)
 
@@ -84,11 +85,15 @@ async function handleLogout() {
   if (isLoggingOut.value) {
     return
   }
+  logoutError.value = ''
   isLoggingOut.value = true
   try {
     await logout()
     closeDropdown()
     await router.replace('/login')
+  } catch (error) {
+    closeDropdown()
+    logoutError.value = error?.message || 'Đăng xuất thất bại. Vui lòng kiểm tra kết nối và thử lại.'
   } finally {
     isLoggingOut.value = false
   }
@@ -173,6 +178,13 @@ onUnmounted(() => {
           </button>
         </div>
       </div>
+    </div>
+
+    <div v-if="logoutError" class="header-error-bar" role="alert">
+      <span>{{ logoutError }}</span>
+      <button type="button" class="header-error-close" aria-label="Đóng thông báo" @click="logoutError = ''">
+        ×
+      </button>
     </div>
   </header>
 </template>
@@ -352,6 +364,30 @@ onUnmounted(() => {
 .dropdown-item:disabled {
   opacity: 0.6;
   cursor: not-allowed;
+}
+
+.header-error-bar {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: var(--space-2) var(--space-4);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  background-color: var(--color-danger-bg);
+  border-top: 1px solid var(--color-danger-border);
+  color: var(--color-danger);
+  font-size: 13px;
+}
+
+.header-error-close {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0 4px;
 }
 
 @media (max-width: 640px) {

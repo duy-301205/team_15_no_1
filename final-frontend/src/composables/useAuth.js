@@ -67,8 +67,14 @@ export function useAuth() {
   async function logout() {
     try {
       await authService.logout()
-    } finally {
       clearAuth()
+    } catch (error) {
+      // Nếu phiên đã hết hiệu lực phía server (401), vẫn xóa trạng thái đăng nhập ở frontend.
+      if (error?.status === 401) {
+        clearAuth()
+        return
+      }
+      throw error
     }
   }
 
