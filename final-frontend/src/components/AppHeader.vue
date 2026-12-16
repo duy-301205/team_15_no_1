@@ -7,7 +7,7 @@ import { API_BASE_URL } from '@/services/api'
 const props = defineProps({
   title: {
     type: String,
-    default: 'Quản lý mượn và trả thiết bị',
+    default: 'Hệ thống quản lý mượn và trả thiết bị',
   },
   profileRoute: {
     type: String,
@@ -114,7 +114,22 @@ onUnmounted(() => {
   <header class="app-header">
     <div class="app-header-inner">
       <RouterLink :to="homeRoute" class="brand">
-        <span class="brand-badge" aria-hidden="true">No1</span>
+        <span class="brand-icon" aria-hidden="true">
+          <svg
+            viewBox="0 0 24 24"
+            width="18"
+            height="18"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <rect x="2" y="3" width="20" height="14" rx="2" />
+            <line x1="8" y1="21" x2="16" y2="21" />
+            <line x1="12" y1="17" x2="12" y2="21" />
+          </svg>
+        </span>
         <span class="brand-title">{{ title }}</span>
       </RouterLink>
 
@@ -212,7 +227,7 @@ onUnmounted(() => {
 .brand {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--space-2);
   color: var(--color-text);
   font-weight: 700;
   text-decoration: none;
@@ -221,24 +236,26 @@ onUnmounted(() => {
 
 .brand:hover {
   text-decoration: none;
+  color: var(--color-primary);
 }
 
-.brand-badge {
+.brand-icon {
   flex: none;
+  width: 32px;
+  height: 32px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 3px 8px;
   border-radius: var(--radius-sm);
-  background-color: var(--color-primary);
-  color: #ffffff;
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.03em;
+  background-color: var(--color-primary-soft);
+  border: 1px solid var(--color-primary-border);
+  color: var(--color-primary);
 }
 
 .brand-title {
   font-size: 15px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
