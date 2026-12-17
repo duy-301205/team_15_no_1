@@ -9,6 +9,7 @@ require_once __DIR__ . '/../model/classroom.php';
 class ClassroomController
 {
     private const AVATAR_DIRECTORY = __DIR__ . '/../../web/avatar';
+    private const DUPLICATE_NAME = 'Tên phòng học đã tồn tại trong tòa nhà này.';
 
     public function __construct(private ClassroomModel $model)
     {
@@ -79,7 +80,7 @@ class ClassroomController
         if (!in_array($room['building'], ['A5', 'T3', 'T4', 'T5'], true)) {
             $errors['building'] = 'Hãy chọn tòa nhà.';
         } elseif (!isset($errors['name']) && $this->model->existsInBuilding($room['name'], $room['building'])) {
-            $errors['name'] = 'Tên phòng học đã tồn tại trong tòa nhà này.';
+            $errors['name'] = self::DUPLICATE_NAME;
         }
 
         if (($avatar['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) {
@@ -117,6 +118,13 @@ class ClassroomController
             $id = $this->model->create($room);
         } catch (Throwable $error) {
             deleteImage($room['avatar'], $directory);
+            // Admin khác có thể đã đăng ký phòng sau bước kiểm tra trùng.
+            if ($error instanceof PDOException && ($error->errorInfo[1] ?? null) === 1062
+                && str_contains($error->errorInfo[2] ?? '', 'uq_classrooms_name_building')) {
+                throw new ApiException(422, 'Vui lòng kiểm tra thông tin phòng học.', [
+                    'name' => self::DUPLICATE_NAME,
+                ]);
+            }
             throw $error;
         }
         json_response(true, 'Bạn đã đăng ký thành công phòng học.', ['id' => $id], 201);

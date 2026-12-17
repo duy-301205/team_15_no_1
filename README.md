@@ -19,6 +19,8 @@ Hệ thống được phát triển theo kiến trúc tách biệt Frontend – 
 
 ## 2. Khởi tạo Database
 
+Nếu đã tạo database trước No3, chạy một lần `database/migrations/no3_unique_classroom.sql` thay cho việc import lại schema và seed. Nếu có phòng trùng tên trong cùng tòa nhà, script liệt kê các ID và việc thêm khóa sẽ thất bại. Kiểm tra và xử lý các bản ghi trùng rồi chạy lại script.
+
 1. Khởi động **MariaDB / MySQL** (ví dụ bật MySQL trong XAMPP Control Panel).
 2. Import lần lượt 2 file SQL trong thư mục `database/`:
    - `database/schema.sql` (tạo database `final_course` và các bảng)
