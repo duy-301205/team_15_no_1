@@ -44,6 +44,7 @@ CREATE TABLE IF NOT EXISTS classrooms (
  building CHAR(10) NOT NULL,
  updated DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
  created DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ UNIQUE KEY uq_classrooms_name_building (name, building),
  INDEX idx_classrooms_building (building)
 ) ENGINE=InnoDB;
 
