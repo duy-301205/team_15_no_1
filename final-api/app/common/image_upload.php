@@ -53,6 +53,12 @@ function saveImage(array $file, string $directory, int $maxSize = IMAGE_MAX_BYTE
     if ($error !== null) {
         throw new ApiException(422, $error);
     }
+    return saveValidatedImage($file, $directory);
+}
+
+// Chỉ dùng với đúng tệp đã qua validateImage() trong cùng request.
+function saveValidatedImage(array $file, string $directory): string
+{
     if (!is_dir($directory) && !@mkdir($directory, 0755, true) && !is_dir($directory)) {
         throw new ApiException(500, 'Không thể tạo thư mục lưu ảnh.');
     }

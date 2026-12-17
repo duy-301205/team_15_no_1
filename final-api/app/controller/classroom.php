@@ -91,7 +91,7 @@ class ClassroomController
                 throw new ApiException(503, 'Chức năng tải ảnh chưa sẵn sàng.');
             }
             require_once $helper;
-            $imageError = validateImage($avatar, 2 * 1024 * 1024);
+            $imageError = validateImage($avatar);
             if ($imageError !== null) {
                 $errors['avatar'] = $imageError;
             }
@@ -113,7 +113,7 @@ class ClassroomController
     {
         $room = $this->validateInput($input, $avatar);
         $directory = self::AVATAR_DIRECTORY;
-        $room['avatar'] = saveImage($avatar, $directory);
+        $room['avatar'] = saveValidatedImage($avatar, $directory);
         try {
             $id = $this->model->create($room);
         } catch (Throwable $error) {
