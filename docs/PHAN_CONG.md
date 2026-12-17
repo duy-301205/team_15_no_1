@@ -90,9 +90,9 @@ Dữ liệu `users`, `admins` · Đặc tả dòng 173–273.
 
 Dữ liệu `classrooms`, `transactions` · Dòng 306–455.
 
-- [ ] **No2** Lọc chính xác tòa A5/T3/T4/T5 và tìm gần đúng theo tên hoặc mô tả. Hiện STT, tên, tòa, mô tả và thao tác. Xác nhận trước khi xóa. Chặn nếu đã có giao dịch gắn với phòng, kể cả đã trả.
-- [ ] **No3** Nhập → xác nhận → hoàn tất. Bắt buộc có tên tối đa 100 ký tự, tòa hợp lệ, mô tả tối đa 1.000 ký tự và ảnh đại diện. Cho sửa lại trước khi lưu.
-- [ ] **Kiểm tra** thêm một phòng, tìm thấy ở No2 sau khi tải lại, thử thiếu ảnh, hủy xóa, xóa phòng chưa dùng và từ chối xóa phòng có lịch sử.
+- [x] **No2** Lọc chính xác tòa A5/T3/T4/T5 và tìm gần đúng theo tên hoặc mô tả. Hiện STT, tên, tòa, mô tả và thao tác. Xác nhận trước khi xóa. Chặn nếu đã có giao dịch gắn với phòng, kể cả đã trả.
+- [x] **No3** Nhập → xác nhận → hoàn tất. Bắt buộc có tên tối đa 100 ký tự, tòa hợp lệ, mô tả tối đa 1.000 ký tự và ảnh đại diện. Cho sửa lại trước khi lưu.
+- [x] **Kiểm tra** thêm một phòng, tìm thấy ở No2 sau khi tải lại, thử thiếu ảnh, hủy xóa, xóa phòng chưa dùng và từ chối xóa phòng có lịch sử.
 
 ### C · No5–No6 — Loại thiết bị của Admin
 
