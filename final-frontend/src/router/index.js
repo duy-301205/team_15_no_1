@@ -24,6 +24,12 @@ const routes = [
     meta: { requiresAuth: true, role: 'admin' },
   },
   {
+    path: '/admin/classrooms',
+    name: 'classrooms-search',
+    component: () => import('@/views/ClassroomListView.vue'),
+    meta: { requiresAuth: true, role: 'admin' },
+  },
+  {
     path: '/user',
     name: 'user-home',
     component: UserHomeView,
