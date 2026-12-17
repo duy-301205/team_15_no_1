@@ -20,9 +20,15 @@ const errors = ref({})
 const message = ref('')
 const confirmation = ref(null)
 const confirmationTitle = ref(null)
-const currentStep = computed(() => confirmation.value ? 1 : 0)
+const completed = ref(false)
+const successTitle = ref(null)
+const currentStep = computed(() => {
+  if (completed.value) return 2
+  return confirmation.value ? 1 : 0
+})
 
 async function editRoom() {
+  message.value = ''
   confirmation.value = null
   await nextTick()
   form.value?.querySelector('#room-name')?.focus()
@@ -38,33 +44,46 @@ function clearError(field) {
   message.value = ''
 }
 
-async function validateRoom() {
-  if (busy.value) return
+async function submitRoom(action) {
+  if (busy.value || completed.value) return
+  const creating = action === 'create'
+  if (creating && !confirmation.value) return
   busy.value = true
   message.value = ''
   errors.value = {}
   const data = new FormData()
-  for (const [key, value] of Object.entries(room)) data.append(key, value.trim())
+  for (const [key, value] of Object.entries(creating ? confirmation.value : room)) data.append(key, value.trim())
   if (avatar.value) data.append('avatar', avatar.value)
 
   try {
-    const result = await classrooms.validate(data)
-    if (!imageError.value && avatar.value) {
+    if (creating) {
+      const result = await classrooms.create(data)
+      if (result.code !== 201 || !result.data?.id) {
+        throw new Error('Chưa xác nhận được kết quả đăng ký. Hãy kiểm tra danh sách phòng học.')
+      }
+      completed.value = true
+      clearImage()
+    } else {
+      const result = await classrooms.validate(data)
+      if (imageError.value || !avatar.value) return
       confirmation.value = result.data
     }
   } catch (error) {
     if (error.status === 403) {
       await router.replace({ path: '/login', query: { reason: 'forbidden' } })
     } else if (error.status === 422 && Object.keys(error.errors || {}).length) {
+      confirmation.value = null
       errors.value = error.errors
     } else {
-      message.value = error.message || 'Không thể kiểm tra thông tin. Vui lòng thử lại.'
+      if (error.status === 413) confirmation.value = null
+      message.value = error.message || 'Không thể xử lý yêu cầu. Vui lòng thử lại.'
     }
   } finally {
     busy.value = false
   }
   await nextTick()
-  if (confirmation.value) confirmationTitle.value?.focus()
+  if (completed.value) successTitle.value?.focus()
+  else if (confirmation.value) confirmationTitle.value?.focus()
   else form.value?.querySelector('[aria-invalid="true"]')?.focus()
 }
 
@@ -119,12 +138,22 @@ onBeforeUnmount(clearImage)
         <h1 id="create-title">Đăng ký phòng học</h1>
         <ol class="steps" aria-label="Tiến trình đăng ký">
           <li v-for="(label, index) in steps" :key="label" :aria-current="index === currentStep ? 'step' : undefined">
-            <span>{{ index < currentStep ? '✓' : index + 1 }}</span>{{ label }}
+            <span>{{ completed || index < currentStep ? '✓' : index + 1 }}</span>{{ label }}
           </li>
         </ol>
 
-        <section v-if="confirmation" class="confirmation" aria-labelledby="confirmation-title">
+        <section v-if="completed" class="success" aria-labelledby="success-title">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="m5 12 4 4L19 6" />
+          </svg>
+          <h2 id="success-title" ref="successTitle" tabindex="-1">Bạn đã đăng ký thành công phòng học.</h2>
+          <p>{{ confirmation.name }} · Tòa {{ confirmation.building }}</p>
+          <RouterLink class="btn btn-primary" :to="{ name: 'admin-home' }">Trở về trang chủ</RouterLink>
+        </section>
+
+        <section v-else-if="confirmation" class="confirmation" :aria-busy="busy" aria-labelledby="confirmation-title">
           <h2 id="confirmation-title" ref="confirmationTitle" tabindex="-1">Xác nhận thông tin phòng học</h2>
+          <p v-if="message" class="alert alert-error" role="alert">{{ message }}</p>
           <div class="fields">
             <dl class="details">
               <div>
@@ -147,12 +176,14 @@ onBeforeUnmount(clearImage)
             </figure>
           </div>
           <footer>
-            <button type="button" class="btn btn-secondary" @click="editRoom">Sửa lại</button>
-            <button type="button" class="btn btn-primary" disabled>Đăng ký</button>
+            <button type="button" class="btn btn-secondary" :disabled="busy" @click="editRoom">Sửa lại</button>
+            <button type="button" class="btn btn-primary" :disabled="busy" @click="submitRoom('create')">
+              {{ busy ? 'Đang đăng ký…' : 'Đăng ký' }}
+            </button>
           </footer>
         </section>
 
-        <form v-else ref="form" novalidate :aria-busy="busy" @submit.prevent="validateRoom">
+        <form v-else ref="form" novalidate :aria-busy="busy" @submit.prevent="submitRoom('validate')">
           <p v-if="message" class="alert alert-error" role="alert">{{ message }}</p>
           <div class="fields">
             <div class="details">
@@ -252,7 +283,23 @@ h1 { margin: 0; font-size: 24px; }
 .fields { display: grid; grid-template-columns: 3fr 2fr; gap: 32px; }
 .details { display: grid; gap: 18px; }
 .confirmation h2 { margin: 0 0 20px; font-size: 18px; }
-.confirmation h2:focus { outline: none; }
+.confirmation h2:focus, .success h2:focus { outline: none; }
+.success { text-align: center; padding: 24px 0; overflow-wrap: anywhere; }
+.success svg {
+  width: 64px;
+  height: 64px;
+  padding: 14px;
+  border-radius: 50%;
+  background: #dcfce7;
+  fill: none;
+  stroke: #15803d;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.success h2 { font-size: 20px; margin: 16px 0 8px; }
+.success p { color: var(--color-text-secondary); margin: 0 0 24px; }
+.success a { text-decoration: none; }
 .confirmation .fields { align-items: start; }
 .confirmation dl, .confirmation figure { min-width: 0; margin: 0; overflow-wrap: anywhere; }
 .confirmation dt, .confirmation figcaption {
