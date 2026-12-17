@@ -110,4 +110,16 @@ class ClassroomModel
         $statement->execute(['id' => $id]);
         return $statement->rowCount() > 0;
     }
+
+    public function isAvatarInUse(string $name): bool
+    {
+        $statement = $this->db->prepare(
+            'SELECT EXISTS (SELECT 1 FROM classrooms WHERE avatar = ?)'
+            . ' OR EXISTS (SELECT 1 FROM users WHERE avatar = ?)'
+            . ' OR EXISTS (SELECT 1 FROM device_images WHERE file_name = ?)'
+            . ' OR EXISTS (SELECT 1 FROM transaction_images WHERE file_name = ?)'
+        );
+        $statement->execute([$name, $name, $name, $name]);
+        return (bool) $statement->fetchColumn();
+    }
 }

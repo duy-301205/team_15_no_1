@@ -8,6 +8,8 @@ require_once __DIR__ . '/../model/classroom.php';
 
 class ClassroomController
 {
+    private const AVATAR_DIRECTORY = __DIR__ . '/../../web/avatar';
+
     public function __construct(private ClassroomModel $model)
     {
     }
@@ -109,7 +111,7 @@ class ClassroomController
     public function store(array $input, ?array $avatar): never
     {
         $room = $this->validateInput($input, $avatar);
-        $directory = __DIR__ . '/../../web/avatar';
+        $directory = self::AVATAR_DIRECTORY;
         $room['avatar'] = saveImage($avatar, $directory);
         try {
             $id = $this->model->create($room);
@@ -122,6 +124,7 @@ class ClassroomController
 
     public function destroy(int $id): never
     {
+        $avatar = $this->model->find($id)['avatar'] ?? '';
         try {
             $deleted = $this->model->delete($id);
         } catch (PDOException $exception) {
@@ -140,6 +143,20 @@ class ClassroomController
                 throw new ApiException(404, 'Không tìm thấy phòng học.');
             }
             throw new ApiException(409, 'Không thể xóa phòng học. Vui lòng tải lại danh sách.');
+        }
+
+        // Cleanup is best-effort once the database deletion has succeeded.
+        if ($avatar !== '') {
+            try {
+                if (!$this->model->isAvatarInUse($avatar)) {
+                    require_once __DIR__ . '/../common/image_upload.php';
+                    if (!deleteImage($avatar, self::AVATAR_DIRECTORY)) {
+                        error_log("Failed to remove avatar for classroom $id");
+                    }
+                }
+            } catch (Throwable $error) {
+                error_log("Avatar cleanup failed for classroom $id: " . $error->getMessage());
+            }
         }
 
         json_response(true, 'Xóa phòng học thành công.');
