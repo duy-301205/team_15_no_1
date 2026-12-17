@@ -137,8 +137,9 @@ onBeforeUnmount(clearImage)
       <section class="card" aria-labelledby="create-title">
         <h1 id="create-title">Đăng ký phòng học</h1>
         <ol class="steps" aria-label="Tiến trình đăng ký">
-          <li v-for="(label, index) in steps" :key="label" :aria-current="index === currentStep ? 'step' : undefined">
-            <span>{{ completed || index < currentStep ? '✓' : index + 1 }}</span>{{ label }}
+          <li v-for="(label, index) in steps" :key="label"
+            :class="{ done: completed || index < currentStep }" :aria-current="index === currentStep ? 'step' : undefined">
+            <span aria-hidden="true">{{ completed || index < currentStep ? '✓' : index + 1 }}</span>{{ label }}
           </li>
         </ol>
 
@@ -280,7 +281,13 @@ h1 { margin: 0; font-size: 24px; }
 .steps span { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--color-border); }
 .steps [aria-current] { color: var(--color-primary-hover); font-weight: 600; }
 .steps [aria-current] span { color: white; background: var(--color-primary); }
-.fields { display: grid; grid-template-columns: 3fr 2fr; gap: 32px; }
+.steps .done span { background: #dcfce7; color: #15803d; font-weight: 700; }
+.steps .done:not(:last-child)::after { background: #86cfaa; }
+.fields { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 32px; }
+.card :is(input, select, textarea, button, h2) { scroll-margin-top: 96px; }
+.card :is(h1, h2) { text-wrap: balance; }
+.card .btn { min-height: 44px; }
+.card .form-error, .card small { font-size: 13px; line-height: 1.5; }
 .details { display: grid; gap: 18px; }
 .confirmation h2 { margin: 0 0 20px; font-size: 18px; }
 .confirmation h2:focus, .success h2:focus { outline: none; }
@@ -337,10 +344,35 @@ footer { justify-content: flex-end; padding-top: 20px; margin-top: 20px; border-
 footer a { text-decoration: none; }
 @media (max-width: 700px) {
   .card { padding: 16px; }
+  h1 { font-size: 22px; }
+  .form-control { min-height: 44px; font-size: 16px; }
+  .success { padding: 12px 0; }
+  .success h2 { font-size: 18px; }
+  .confirmation dd { margin-top: 3px; }
+  .confirmation .fields { gap: 18px; }
+  .confirmation .details { gap: 12px; }
+  .steps li { position: relative; }
+  .steps li:not(:last-child)::before {
+    content: '';
+    position: absolute;
+    top: 14px;
+    left: calc(50% + 20px);
+    width: calc(100% - 40px);
+    border-top: 1px solid var(--color-border-strong);
+  }
+  .steps li.done::before { border-color: #86cfaa; }
   .steps { padding: 12px 0; align-items: start; }
   .steps li { flex: 1; flex-direction: column; text-align: center; font-size: 12px; gap: 6px; }
   .steps li:not(:last-child)::after { display: none; }
-  .fields { grid-template-columns: 1fr; gap: 12px; }
+  .fields { grid-template-columns: minmax(0, 1fr); gap: 12px; }
   .image-area { min-height: 170px; }
+}
+@media (max-width: 480px) {
+  .breadcrumb { font-size: 13px; gap: 6px; }
+  .steps { margin: 16px 0 20px; }
+  .image-area { padding: 12px; gap: 12px; }
+  .image-actions { width: 100%; }
+  footer .btn, .image-actions .btn { flex: 1; padding-inline: 8px; }
+  .success a { width: 100%; }
 }
 </style>
