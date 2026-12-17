@@ -1,5 +1,7 @@
 <script setup>
-import { onBeforeUnmount, reactive, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, reactive, ref } from 'vue'
+import { useRouter } from 'vue-router'
+import classrooms from '@/services/classroomService'
 import AppHeader from '@/components/AppHeader.vue'
 
 const room = reactive({ name: '', building: '', description: '' })
@@ -11,7 +13,63 @@ const avatar = ref(null)
 const previewUrl = ref('')
 const imageError = ref('')
 
+const router = useRouter()
+const form = ref(null)
+const busy = ref(false)
+const errors = ref({})
+const message = ref('')
+const confirmation = ref(null)
+const confirmationTitle = ref(null)
+const currentStep = computed(() => confirmation.value ? 1 : 0)
+
+async function editRoom() {
+  confirmation.value = null
+  await nextTick()
+  form.value?.querySelector('#room-name')?.focus()
+}
+const avatarError = computed(() => imageError.value || errors.value.avatar)
+
+function clearError(field) {
+  delete errors.value[field]
+  // Tên phòng chỉ trùng khi xét cùng tòa nhà.
+  if (field === 'building' && room.name.trim() && Array.from(room.name.trim()).length <= 100) {
+    delete errors.value.name
+  }
+  message.value = ''
+}
+
+async function validateRoom() {
+  if (busy.value) return
+  busy.value = true
+  message.value = ''
+  errors.value = {}
+  const data = new FormData()
+  for (const [key, value] of Object.entries(room)) data.append(key, value.trim())
+  if (avatar.value) data.append('avatar', avatar.value)
+
+  try {
+    const result = await classrooms.validate(data)
+    if (!imageError.value && avatar.value) {
+      confirmation.value = result.data
+    }
+  } catch (error) {
+    if (error.status === 403) {
+      await router.replace({ path: '/login', query: { reason: 'forbidden' } })
+    } else if (error.status === 422 && Object.keys(error.errors || {}).length) {
+      errors.value = error.errors
+    } else {
+      message.value = error.message || 'Không thể kiểm tra thông tin. Vui lòng thử lại.'
+    }
+  } finally {
+    busy.value = false
+  }
+  await nextTick()
+  if (confirmation.value) confirmationTitle.value?.focus()
+  else form.value?.querySelector('[aria-invalid="true"]')?.focus()
+}
+
 function clearImage() {
+  clearError('avatar')
   if (previewUrl.value) URL.revokeObjectURL(previewUrl.value)
   previewUrl.value = ''
   avatar.value = null
@@ -60,39 +118,75 @@ onBeforeUnmount(clearImage)
       <section class="card" aria-labelledby="create-title">
         <h1 id="create-title">Đăng ký phòng học</h1>
         <ol class="steps" aria-label="Tiến trình đăng ký">
-          <li v-for="(label, index) in steps" :key="label" :aria-current="index === 0 ? 'step' : undefined">
-            <span>{{ index + 1 }}</span>{{ label }}
+          <li v-for="(label, index) in steps" :key="label" :aria-current="index === currentStep ? 'step' : undefined">
+            <span>{{ index < currentStep ? '✓' : index + 1 }}</span>{{ label }}
           </li>
         </ol>
 
-        <form @submit.prevent>
+        <section v-if="confirmation" class="confirmation" aria-labelledby="confirmation-title">
+          <h2 id="confirmation-title" ref="confirmationTitle" tabindex="-1">Xác nhận thông tin phòng học</h2>
+          <div class="fields">
+            <dl class="details">
+              <div>
+                <dt>Tên phòng học</dt>
+                <dd>{{ confirmation.name }}</dd>
+              </div>
+              <div>
+                <dt>Tòa nhà</dt>
+                <dd>{{ confirmation.building }}</dd>
+              </div>
+              <div>
+                <dt>Mô tả chi tiết</dt>
+                <dd>{{ confirmation.description }}</dd>
+              </div>
+            </dl>
+            <figure>
+              <figcaption>Ảnh đại diện</figcaption>
+              <img :src="previewUrl" class="preview" :alt="'Ảnh phòng học ' + confirmation.name" />
+              <small class="file-name">{{ avatar?.name }}</small>
+            </figure>
+          </div>
+          <footer>
+            <button type="button" class="btn btn-secondary" @click="editRoom">Sửa lại</button>
+            <button type="button" class="btn btn-primary" disabled>Đăng ký</button>
+          </footer>
+        </section>
+
+        <form v-else ref="form" novalidate :aria-busy="busy" @submit.prevent="validateRoom">
+          <p v-if="message" class="alert alert-error" role="alert">{{ message }}</p>
           <div class="fields">
             <div class="details">
               <div>
                 <label class="form-label" for="room-name">Tên phòng học <span>*</span></label>
-                <input id="room-name" v-model="room.name" class="form-control" required
-                  maxlength="100" placeholder="Ví dụ: Phòng thực hành 12" />
+                <p v-if="errors.name" id="name-error" class="form-error" role="alert">{{ errors.name }}</p>
+                <input id="room-name" :disabled="busy" :class="{ 'is-invalid': errors.name }"
+                  :aria-invalid="Boolean(errors.name)" @input="clearError('name')" v-model="room.name" class="form-control" required
+                  :aria-describedby="errors.name ? 'name-error' : undefined" placeholder="Ví dụ: Phòng thực hành 12" />
               </div>
               <div>
                 <label class="form-label" for="building">Tòa nhà <span>*</span></label>
-                <select id="building" v-model="room.building" class="form-control" required>
+                <p v-if="errors.building" id="building-error" class="form-error" role="alert">{{ errors.building }}</p>
+                <select id="building" :disabled="busy" :class="{ 'is-invalid': errors.building }"
+                  :aria-invalid="Boolean(errors.building)" @change="clearError('building')" :aria-describedby="errors.building ? 'building-error' : undefined" v-model="room.building" class="form-control" required>
                   <option value="" disabled>Chọn tòa nhà</option>
                   <option v-for="building in buildings" :key="building">{{ building }}</option>
                 </select>
               </div>
               <div>
                 <label class="form-label" for="description">Mô tả chi tiết <span>*</span></label>
-                <textarea id="description" v-model="room.description" class="form-control" required
-                  maxlength="1000" placeholder="Số chỗ ngồi, trang thiết bị trong phòng…"
-                  aria-describedby="description-count"></textarea>
-                <div id="description-count">{{ room.description.length }}/1000</div>
+                <p v-if="errors.description" id="description-error" class="form-error" role="alert">{{ errors.description }}</p>
+                <textarea id="description" :disabled="busy" :class="{ 'is-invalid': errors.description }"
+                  :aria-invalid="Boolean(errors.description)" @input="clearError('description')" v-model="room.description" class="form-control" required
+                  placeholder="Số chỗ ngồi, trang thiết bị trong phòng…"
+                  :aria-describedby="errors.description ? 'description-error description-count' : 'description-count'"></textarea>
+                <div id="description-count">{{ Array.from(room.description).length }}/1000</div>
               </div>
             </div>
 
             <div>
               <div class="form-label" id="avatar-label">Ảnh đại diện <span>*</span></div>
-              <div class="image-area" role="group" aria-labelledby="avatar-label">
-                <input id="avatar" ref="avatarInput" type="file" hidden
+              <div class="image-area" :class="{ 'is-invalid': avatarError }" role="group" aria-labelledby="avatar-label">
+                <input id="avatar" ref="avatarInput" type="file" hidden :disabled="busy"
                   accept=".jpg,.jpeg,.png,.gif" @change="selectImage" />
                 <img v-if="previewUrl" :key="previewUrl" :src="previewUrl" class="preview"
                   alt="Ảnh phòng học đã chọn" @error="handlePreviewError" />
@@ -103,12 +197,14 @@ onBeforeUnmount(clearImage)
                   <path d="m3 17 5-4 3 2 5-6 5 6" />
                 </svg>
                 <small v-if="avatar" class="file-name" role="status">{{ avatar.name }}</small>
-                <p v-if="imageError" class="form-error" role="alert">{{ imageError }}</p>
+                <p v-if="avatarError" id="avatar-error" class="form-error" role="alert">{{ avatarError }}</p>
                 <div class="image-actions">
-                  <button class="btn btn-secondary" type="button" @click="avatarInput.click()">
+                  <button class="btn btn-secondary" type="button" :disabled="busy"
+                    :aria-invalid="Boolean(avatarError)" :aria-describedby="avatarError ? 'avatar-error' : undefined"
+                    @click="avatarInput.click()">
                     {{ avatar ? 'Đổi ảnh' : 'Chọn ảnh' }}
                   </button>
-                  <button v-if="avatar" class="btn btn-secondary remove-image" type="button"
+                  <button v-if="avatar" class="btn btn-secondary remove-image" type="button" :disabled="busy"
                     @click="clearImage">Bỏ ảnh</button>
                 </div>
                 <small>JPG, JPEG, PNG hoặc GIF · Tối đa 2 MB</small>
@@ -117,7 +213,9 @@ onBeforeUnmount(clearImage)
           </div>
           <footer>
             <RouterLink class="btn btn-secondary" :to="{ name: 'classrooms-search' }">Hủy</RouterLink>
-            <button class="btn btn-primary" type="submit" disabled>Xác nhận</button>
+            <button class="btn btn-primary" type="submit" :disabled="busy">
+              {{ busy ? 'Đang kiểm tra…' : 'Xác nhận' }}
+            </button>
           </footer>
         </form>
       </section>
@@ -153,6 +251,17 @@ h1 { margin: 0; font-size: 24px; }
 .steps [aria-current] span { color: white; background: var(--color-primary); }
 .fields { display: grid; grid-template-columns: 3fr 2fr; gap: 32px; }
 .details { display: grid; gap: 18px; }
+.confirmation h2 { margin: 0 0 20px; font-size: 18px; }
+.confirmation h2:focus { outline: none; }
+.confirmation .fields { align-items: start; }
+.confirmation dl, .confirmation figure { min-width: 0; margin: 0; overflow-wrap: anywhere; }
+.confirmation dt, .confirmation figcaption {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-text-secondary);
+}
+.confirmation dd { margin: 6px 0 0; white-space: pre-wrap; line-height: 1.6; }
+.confirmation .preview { display: block; margin: 8px 0; background: var(--color-surface-muted); }
 .form-label { margin-bottom: 7px; font-size: 14px; }
 .form-label span { color: var(--color-danger); }
 textarea.form-control { height: 120px; min-height: 90px; resize: vertical; padding: 10px 12px; }
@@ -175,6 +284,7 @@ textarea.form-control { height: 120px; min-height: 90px; resize: vertical; paddi
 .file-name { max-width: 100%; overflow-wrap: anywhere; }
 .image-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 .remove-image { color: var(--color-danger); }
+.image-area.is-invalid { border-color: var(--color-danger); }
 .image-area svg { color: var(--color-primary); }
 footer { justify-content: flex-end; padding-top: 20px; margin-top: 20px; border-top: 1px solid var(--color-border); }
 footer a { text-decoration: none; }
