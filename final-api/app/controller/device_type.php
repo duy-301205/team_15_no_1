@@ -24,7 +24,7 @@ class DeviceTypeController
 
         json_response(
             true,
-            'Device type list retrieved successfully.',
+            'Lấy danh sách loại thiết bị thành công.',
             $result
         );
     }
@@ -36,51 +36,69 @@ class DeviceTypeController
 
         $code = $input['code'] ?? null;
         $name = $input['name'] ?? null;
-        $maxHours = $input['max_hours'] ?? 8;
+        $maxHours = $input['max_hours'] ?? null;
         $description = $input['description'] ?? '';
 
         $errors = [];
 
+        // Validate device type code.
         if (!is_string($code) || preg_match('/^[A-Z]{2}$/', $code) !== 1) {
-            $errors['code'] = 'Code must contain exactly two uppercase letters.';
+            $errors['code'] = 'Mã loại thiết bị phải gồm đúng 2 chữ cái in hoa.';
         }
 
+        // Validate device type name.
         if (!is_string($name)) {
-            $errors['name'] = 'Name is required.';
+            $errors['name'] = 'Tên loại thiết bị là bắt buộc.';
         } else {
             $name = trim($name);
 
             if ($name === '') {
-                $errors['name'] = 'Name is required.';
+                $errors['name'] = 'Tên loại thiết bị là bắt buộc.';
             } elseif (mb_strlen($name, 'UTF-8') > 50) {
-                $errors['name'] = 'Name must not exceed 50 characters.';
+                $errors['name'] = 'Tên loại thiết bị không được vượt quá 50 ký tự.';
             }
         }
 
+        // max_hours is required and must be an integer from 1 to 168.
         if (!is_int($maxHours) || $maxHours < 1 || $maxHours > 168) {
-            $errors['max_hours'] = 'Maximum borrow hours must be an integer from 1 to 168.';
+            $errors['max_hours'] = 'Số giờ mượn tối đa phải là số nguyên từ 1 đến 168.';
         }
 
+        // Validate description.
         if (!is_string($description)) {
-            $errors['description'] = 'Description must be text.';
+            $errors['description'] = 'Mô tả phải là văn bản.';
         } elseif (mb_strlen($description, 'UTF-8') > 500) {
-            $errors['description'] = 'Description must not exceed 500 characters.';
+            $errors['description'] = 'Mô tả không được vượt quá 500 ký tự.';
         }
 
         if ($errors !== []) {
-            throw new ApiException(422, 'Invalid device type information.', $errors);
+            throw new ApiException(
+                422,
+                'Thông tin loại thiết bị không hợp lệ.',
+                $errors
+            );
         }
 
+        // Check duplicate code.
         if ($this->model->existsByCode($code)) {
-            throw new ApiException(409, 'Device type code already exists.', [
-                'code' => 'This code is already in use.',
-            ]);
+            throw new ApiException(
+                409,
+                'Mã loại thiết bị đã tồn tại.',
+                [
+                    'code' => 'Mã này đã được sử dụng.',
+                ]
+            );
         }
 
+        // Check duplicate name.
         if ($this->model->existsByName($name)) {
-            throw new ApiException(409, 'Device type name already exists.', [
-                'name' => 'This name is already in use.',
-            ]);
+            throw new ApiException(
+                409,
+                'Tên loại thiết bị đã tồn tại.',
+                [
+                    'name' => 'Tên này đã được sử dụng.',
+                ]
+            );
         }
 
         try {
@@ -93,7 +111,10 @@ class DeviceTypeController
         } catch (PDOException $exception) {
             // Handle a duplicate created by a concurrent request.
             if (($exception->errorInfo[1] ?? null) === 1062) {
-                throw new ApiException(409, 'Device type code or name already exists.');
+                throw new ApiException(
+                    409,
+                    'Mã hoặc tên loại thiết bị đã tồn tại.'
+                );
             }
 
             throw $exception;
@@ -101,7 +122,7 @@ class DeviceTypeController
 
         json_response(
             true,
-            'Device type registered successfully.',
+            'Đăng ký loại thiết bị thành công.',
             ['id' => $id],
             201
         );
@@ -113,13 +134,16 @@ class DeviceTypeController
         $deviceType = $this->model->find($id);
 
         if ($deviceType === null) {
-            throw new ApiException(404, 'Device type not found.');
+            throw new ApiException(
+                404,
+                'Không tìm thấy loại thiết bị.'
+            );
         }
 
         if ($this->model->hasDevices($id)) {
             throw new ApiException(
                 409,
-                'Cannot delete this device type because devices are still using it.'
+                'Không thể xóa loại thiết bị vì vẫn còn thiết bị đang sử dụng.'
             );
         }
 
@@ -127,21 +151,24 @@ class DeviceTypeController
             if (!$this->model->delete($id)) {
                 throw new ApiException(
                     409,
-                    'Unable to delete this device type. It may already have been deleted or is in use.'
+                    'Không thể xóa loại thiết bị. Có thể thiết bị đã bị xóa hoặc đang được sử dụng.'
                 );
             }
         } catch (PDOException $exception) {
             if ($exception->getCode() === '23000') {
                 throw new ApiException(
                     409,
-                    'Cannot delete this device type because devices are still using it.'
+                    'Không thể xóa loại thiết bị vì vẫn còn thiết bị đang sử dụng.'
                 );
             }
 
             throw $exception;
         }
 
-        json_response(true, 'Device type deleted successfully.');
+        json_response(
+            true,
+            'Xóa loại thiết bị thành công.'
+        );
     }
 }
 

@@ -19,8 +19,12 @@ const notice = ref('')
 // Registration form
 const newCode = ref('')
 const newName = ref('')
-const newMaxHours = ref(8)
+const newMaxHours = ref(null)
 const newDescription = ref('')
+
+// Registration steps: form, review, complete
+const createStep = ref('form')
+const registeredType = ref(null)
 
 let timer
 let activeSearch
@@ -74,7 +78,7 @@ async function load(number, item = null) {
         throw new Error(result.message || 'Không thể xóa loại thiết bị.')
       }
 
-      notice.value = result.message
+      notice.value = result.message || 'Xóa loại thiết bị thành công.'
     }
 
     await refresh(number, signal)
@@ -82,7 +86,10 @@ async function load(number, item = null) {
     if (signal.aborted) return
 
     if (e.status === 403) {
-      await router.replace({ path: '/login', query: { reason: 'forbidden' } })
+      await router.replace({
+        path: '/login',
+        query: { reason: 'forbidden' },
+      })
     } else if (e.status === 409) {
       error.value = e.message || 'Không thể xóa vì vẫn còn thiết bị thuộc loại này.'
     } else {
@@ -96,25 +103,70 @@ async function load(number, item = null) {
   }
 }
 
-// Register a new device type.
-async function createDeviceType() {
+// Move from the input form to the read-only review screen.
+function reviewDeviceType() {
   if (creating.value) return
 
   const code = newCode.value.trim()
   const name = newName.value.trim()
   const maxHours = Number(newMaxHours.value)
-  const description = newDescription.value
+  const description = newDescription.value.trim()
 
-  if (!window.confirm([
-    'Xác nhận đăng ký loại thiết bị?',
-    '',
-    `Mã loại: ${code}`,
-    `Tên loại: ${name}`,
-    `Số giờ mượn tối đa: ${maxHours}`,
-    `Mô tả: ${description || 'Không có'}`,
-  ].join('\n'))) {
+  error.value = ''
+  notice.value = ''
+
+  if (!/^[A-Z]{2}$/.test(code)) {
+    error.value = 'Mã loại thiết bị phải gồm đúng 2 chữ cái in hoa.'
     return
   }
+
+  if (!name) {
+    error.value = 'Tên loại thiết bị là bắt buộc.'
+    return
+  }
+
+  if (name.length > 50) {
+    error.value = 'Tên loại thiết bị không được vượt quá 50 ký tự.'
+    return
+  }
+
+  if (
+    newMaxHours.value === null ||
+    newMaxHours.value === '' ||
+    !Number.isInteger(maxHours) ||
+    maxHours < 1 ||
+    maxHours > 168
+  ) {
+    error.value = 'Số giờ mượn tối đa phải là số nguyên từ 1 đến 168.'
+    return
+  }
+
+  if (description.length > 500) {
+    error.value = 'Mô tả không được vượt quá 500 ký tự.'
+    return
+  }
+
+  registeredType.value = {
+    code,
+    name,
+    max_hours: maxHours,
+    description,
+  }
+
+  createStep.value = 'review'
+}
+
+// Return to the form without clearing the entered information.
+function editRegistration() {
+  if (creating.value) return
+
+  createStep.value = 'form'
+  error.value = ''
+}
+
+// Submit registration only after explicit confirmation.
+async function confirmRegistration() {
+  if (creating.value || createStep.value !== 'review') return
 
   creating.value = true
   error.value = ''
@@ -122,20 +174,20 @@ async function createDeviceType() {
 
   try {
     const result = await deviceTypes.create({
-      code,
-      name,
-      max_hours: maxHours,
-      description,
+      code: registeredType.value.code,
+      name: registeredType.value.name,
+      max_hours: registeredType.value.max_hours,
+      description: registeredType.value.description,
     })
 
-    newCode.value = ''
-    newName.value = ''
-    newMaxHours.value = 8
-    newDescription.value = ''
+    if (result.success !== true) {
+      throw new Error(result.message || 'Không thể đăng ký loại thiết bị.')
+    }
 
+    createStep.value = 'complete'
+
+    // Refresh the list after successful registration.
     await load(1)
-
-    notice.value = result.message || 'Đăng ký loại thiết bị thành công.'
   } catch (e) {
     if (e.status === 403) {
       await router.replace({
@@ -149,9 +201,24 @@ async function createDeviceType() {
     } else {
       error.value = e.message || 'Không thể đăng ký loại thiết bị.'
     }
+
+    // Keep the review data so the user can edit it.
+    createStep.value = 'review'
   } finally {
     creating.value = false
   }
+}
+
+// Start another registration after completion.
+function startNewRegistration() {
+  newCode.value = ''
+  newName.value = ''
+  newMaxHours.value = null
+  newDescription.value = ''
+  registeredType.value = null
+  createStep.value = 'form'
+  error.value = ''
+  notice.value = ''
 }
 
 function search() {
@@ -208,72 +275,161 @@ onBeforeUnmount(() => {
           <h1>Quản lý loại thiết bị</h1>
         </div>
 
-        <!-- No6: Register device type -->
-        <form class="create-form" @submit.prevent="createDeviceType">
+        <!-- No6: Registration form -->
+        <section v-if="createStep === 'form'" class="create-form">
           <h2>Đăng ký loại thiết bị</h2>
 
-          <label>
-            Mã loại
-            <input
-              v-model="newCode"
-              class="form-control"
-              type="text"
-              maxlength="2"
-              pattern="[A-Z]{2}"
-              placeholder="Ví dụ: TB"
-              title="Nhập đúng 2 chữ cái in hoa."
-              required
-              :disabled="creating"
-            />
-          </label>
+          <form @submit.prevent="reviewDeviceType">
+            <label>
+              Mã loại
+              <input
+                v-model="newCode"
+                class="form-control"
+                type="text"
+                maxlength="2"
+                pattern="[A-Z]{2}"
+                placeholder="Ví dụ: TB"
+                title="Nhập đúng 2 chữ cái in hoa."
+                required
+              />
+            </label>
 
-          <label>
-            Tên loại thiết bị
-            <input
-              v-model="newName"
-              class="form-control"
-              type="text"
-              maxlength="50"
-              required
-              placeholder="Nhập tên loại thiết bị"
-              :disabled="creating"
-            />
-          </label>
+            <label>
+              Tên loại thiết bị
+              <input
+                v-model="newName"
+                class="form-control"
+                type="text"
+                maxlength="50"
+                required
+                placeholder="Nhập tên loại thiết bị"
+              />
+            </label>
 
-          <label>
-            Số giờ mượn tối đa
-            <input
-              v-model.number="newMaxHours"
-              class="form-control"
-              type="number"
-              min="1"
-              max="168"
-              step="1"
-              required
-              :disabled="creating"
-            />
-          </label>
+            <label>
+              Số giờ mượn tối đa
+              <input
+                v-model.number="newMaxHours"
+                class="form-control"
+                type="number"
+                min="1"
+                max="168"
+                step="1"
+                required
+                placeholder="Nhập từ 1 đến 168"
+              />
+            </label>
 
-          <label>
-            Mô tả
-            <textarea
-              v-model="newDescription"
-              class="form-control"
-              maxlength="500"
-              rows="3"
-              placeholder="Mô tả loại thiết bị (không bắt buộc)"
+            <label>
+              Mô tả
+              <textarea
+                v-model="newDescription"
+                class="form-control"
+                maxlength="500"
+                rows="3"
+                placeholder="Mô tả loại thiết bị (không bắt buộc)"
+              ></textarea>
+            </label>
+
+            <button
+              type="submit"
+              class="btn btn-primary"
+            >
+              Tiếp tục xác nhận
+            </button>
+          </form>
+        </section>
+
+        <!-- No6: Read-only registration review -->
+        <section
+          v-else-if="createStep === 'review'"
+          class="registration-review"
+          aria-labelledby="review-heading"
+        >
+          <h2 id="review-heading">Xác nhận thông tin đăng ký</h2>
+
+          <p class="review-description">
+            Vui lòng kiểm tra thông tin trước khi đăng ký.
+          </p>
+
+          <dl class="review-details">
+            <div>
+              <dt>Mã loại</dt>
+              <dd>{{ registeredType.code }}</dd>
+            </div>
+
+            <div>
+              <dt>Tên loại thiết bị</dt>
+              <dd>{{ registeredType.name }}</dd>
+            </div>
+
+            <div>
+              <dt>Số giờ mượn tối đa</dt>
+              <dd>{{ registeredType.max_hours }} giờ</dd>
+            </div>
+
+            <div>
+              <dt>Mô tả</dt>
+              <dd>{{ registeredType.description || 'Không có' }}</dd>
+            </div>
+          </dl>
+
+          <div class="review-actions">
+            <button
+              type="button"
+              class="btn btn-secondary"
               :disabled="creating"
-            ></textarea>
-          </label>
+              @click="editRegistration"
+            >
+              Sửa lại
+            </button>
+
+            <button
+              type="button"
+              class="btn btn-primary"
+              :disabled="creating"
+              @click="confirmRegistration"
+            >
+              {{ creating ? 'Đang đăng ký...' : 'Xác nhận đăng ký' }}
+            </button>
+          </div>
+        </section>
+
+        <!-- No6: Registration completion screen -->
+        <section
+          v-else-if="createStep === 'complete'"
+          class="registration-complete"
+          aria-labelledby="complete-heading"
+          role="status"
+        >
+          <h2 id="complete-heading">Đăng ký thành công!</h2>
+
+          <p>
+            Loại thiết bị
+            <strong>{{ registeredType.name }}</strong>
+            đã được đăng ký thành công.
+          </p>
+
+          <p>
+            Mã loại: <strong>{{ registeredType.code }}</strong>
+          </p>
 
           <button
-            type="submit"
+            type="button"
             class="btn btn-primary"
-            :disabled="creating"
+            @click="startNewRegistration"
           >
-            {{ creating ? 'Đang đăng ký...' : 'Đăng ký loại thiết bị' }}
+            Đăng ký loại thiết bị khác
           </button>
-        </form>
+        </section>
+
+        <p v-if="notice" role="status" class="alert alert-info">
+          {{ notice }}
+        </p>
+
+        <p v-if="error" role="alert" class="alert alert-error">
+          {{ error }}
+        </p>
 
         <!-- No5: Search device types -->
         <form class="search-form" @submit.prevent="search">
@@ -306,14 +462,6 @@ onBeforeUnmount(() => {
             Đặt lại
           </button>
         </form>
-
-        <p v-if="notice" role="status" class="alert alert-info">
-          {{ notice }}
-        </p>
-
-        <p v-if="error" role="alert" class="alert alert-error">
-          {{ error }}
-        </p>
 
         <div class="toolbar">
           <strong aria-live="polite">
@@ -417,18 +565,28 @@ h1 {
   font-size: 24px;
 }
 
-.create-form {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
+.create-form,
+.registration-review,
+.registration-complete {
   padding: 20px 0;
   border-bottom: 1px solid var(--color-border);
 }
 
+.create-form form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.create-form h2,
+.registration-review h2,
+.registration-complete h2 {
+  margin: 0 0 16px;
+  font-size: 18px;
+}
+
 .create-form h2 {
   grid-column: 1 / -1;
-  margin: 0;
-  font-size: 18px;
 }
 
 .create-form .form-control {
@@ -438,6 +596,63 @@ h1 {
 
 .create-form button {
   justify-self: start;
+}
+
+.registration-review {
+  max-width: 700px;
+}
+
+.review-description {
+  color: var(--color-text-secondary);
+  margin-bottom: 18px;
+}
+
+.review-details {
+  margin: 0 0 20px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.review-details > div {
+  display: grid;
+  grid-template-columns: minmax(150px, 1fr) 2fr;
+  gap: 12px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.review-details > div:last-child {
+  border-bottom: 0;
+}
+
+.review-details dt {
+  font-weight: 600;
+  color: var(--color-text-secondary);
+}
+
+.review-details dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.review-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.registration-complete {
+  text-align: center;
+  padding: 28px 16px;
+}
+
+.registration-complete h2 {
+  color: var(--color-success, #16803c);
+}
+
+.registration-complete p {
+  margin: 12px 0;
 }
 
 .search-form,
@@ -580,7 +795,7 @@ td:nth-child(5) {
     padding: 14px;
   }
 
-  .create-form {
+  .create-form form {
     grid-template-columns: 1fr;
   }
 
@@ -596,6 +811,11 @@ td:nth-child(5) {
   .form-control {
     width: 100%;
     min-width: 0;
+  }
+
+  .review-details > div {
+    grid-template-columns: 1fr;
+    gap: 6px;
   }
 
   .pagination {
