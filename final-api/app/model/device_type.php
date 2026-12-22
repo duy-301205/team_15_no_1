@@ -194,7 +194,8 @@ class DeviceTypeModel
     }
 
     // Update a device type.
-    public function update(array $data): void
+    // Returns false if the device type no longer exists.
+    public function update(array $data): bool
     {
         $statement = $this->db->prepare(
             'UPDATE device_types
@@ -212,6 +213,13 @@ class DeviceTypeModel
             'max_hours' => $data['max_hours'],
             'description' => $data['description'],
         ]);
+
+        if ($statement->rowCount() > 0) {
+            return true;
+        }
+
+        // Zero affected rows may mean unchanged data.
+        return $this->find((int) $data['id']) !== null;
     }
 
     // Create a new device type.

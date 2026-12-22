@@ -226,6 +226,19 @@ async function updateDeviceType() {
   const maxHours = Number(editMaxHours.value)
   const description = editDescription.value
 
+  // Confirm before updating.
+  const confirmed = window.confirm([
+    'Xác nhận cập nhật loại thiết bị?',
+    '',
+    `Mã loại: ${code}`,
+    `Tên loại: ${name}`,
+    `Số giờ mượn tối đa: ${maxHours}`,
+    `Mô tả: ${description || 'Không có'}`,
+  ].join('\n'))
+
+  // Keep the edit form open if the user cancels.
+  if (!confirmed) return
+
   saving.value = true
   error.value = ''
   notice.value = ''
