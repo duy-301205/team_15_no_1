@@ -6,7 +6,7 @@
 |---|---|---|---:|---:|---:|---|
 | A | Hoàng Mạnh Duy (@duy-301205) | 23001852 | Tài khoản, phân quyền, khung trang chủ, email | 10 | 1 | B |
 | B | Nguyễn Thị Lan Anh (@nguyenlananh290605-sudo) | 23001826 | Phòng học, thiết bị và lịch sử mượn của Admin | 8 | 3 | C |
-| C | Hồng Ngọc | | Loại thiết bị, mượn trả của giáo viên và tổng quan Admin | 9 | 4 | A |
+| C | Nguyễn Thị Hồng Ngọc (ngochongnguyen) | 23001910 | Loại thiết bị, mượn trả của giáo viên và tổng quan Admin | 9 | 4 | A |
 | **Tổng** | | | **35 điểm khối lượng** | **27** | **8** | |
 
 **Tra cứu nhanh** · [T2](#t2) · [T4](#t4) · [T5](#t5) · [Phần nâng cao](#nc) · [Nghiệm thu](#test)
