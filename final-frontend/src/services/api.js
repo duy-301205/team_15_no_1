@@ -3,7 +3,7 @@
  * Tự động gửi kèm session cookie (credentials: 'include') và chuẩn hóa phản hồi JSON từ Backend PHP.
  */
 
-export const API_BASE_URL = (import.meta.env?.VITE_API_BASE_URL || 'http://127.0.0.1:8000').replace(/\/+$/, '')
+export const API_BASE_URL = (import.meta.env?.VITE_API_BASE_URL || 'http://localhost:8000').replace(/\/+$/, '')
 
 export class ApiError extends Error {
   constructor(message, { status = 0, code = 0, errors = {}, data = null, isNetworkError = false } = {}) {

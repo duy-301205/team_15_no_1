@@ -1,10 +1,11 @@
+
 <script setup>
 import { ref } from 'vue'
 import AppHeader from '@/components/AppHeader.vue'
 
 const noticeMessage = ref('')
 
-// Khung menu Admin theo thứ tự giao diện mẫu; các route nghiệp vụ sẽ được tích hợp ở các mốc tiếp theo.
+// Khung menu Admin theo thứ tự giao diện mẫu.
 const menuGroups = [
   {
     key: 'users',
@@ -17,16 +18,32 @@ const menuGroups = [
     key: 'classrooms',
     title: 'Phòng học',
     items: [
-      { key: 'classrooms-search', to: { name: 'classrooms-search' }, label: 'Tìm kiếm' },
-      { key: 'classrooms-create', to: { name: 'classrooms-create' }, label: 'Thêm mới' },
+      {
+        key: 'classrooms-search',
+        to: { name: 'classrooms-search' },
+        label: 'Tìm kiếm',
+      },
+      {
+        key: 'classrooms-create',
+        to: { name: 'classrooms-create' },
+        label: 'Thêm mới',
+      },
     ],
   },
   {
     key: 'device-types',
     title: 'Loại thiết bị',
     items: [
-      { key: 'device-types-search', label: 'Tìm kiếm' },
-      { key: 'device-types-create', label: 'Thêm mới' },
+      {
+        key: 'device-types-search',
+        to: '/admin/device-types',
+        label: 'Tìm kiếm',
+      },
+      {
+        key: 'device-types-create',
+        to: '/admin/device-types',
+        label: 'Thêm mới',
+      },
     ],
   },
   {
@@ -66,8 +83,12 @@ function handlePendingFeature(groupTitle, itemLabel) {
       <section class="card" aria-labelledby="admin-home-heading">
         <div class="card-header">
           <div>
-            <h1 id="admin-home-heading" class="card-title">TRANG CHỦ (ADMIN)</h1>
-            <p class="card-subtitle">Khung điều hướng các nhóm chức năng quản trị hệ thống.</p>
+            <h1 id="admin-home-heading" class="card-title">
+              TRANG CHỦ (ADMIN)
+            </h1>
+            <p class="card-subtitle">
+              Khung điều hướng các nhóm chức năng quản trị hệ thống.
+            </p>
           </div>
         </div>
 
@@ -76,13 +97,23 @@ function handlePendingFeature(groupTitle, itemLabel) {
         </div>
 
         <div class="menu-grid">
-          <div v-for="group in menuGroups" :key="group.key" class="menu-group">
+          <div
+            v-for="group in menuGroups"
+            :key="group.key"
+            class="menu-group"
+          >
             <h2 class="menu-group-title">{{ group.title }}</h2>
+
             <ul class="menu-group-list">
               <li v-for="item in group.items" :key="item.key">
-                <RouterLink v-if="item.to" :to="item.to" class="menu-item-btn">
+                <RouterLink
+                  v-if="item.to"
+                  :to="item.to"
+                  class="menu-item-btn"
+                >
                   <span>{{ item.label }}</span>
                 </RouterLink>
+
                 <button
                   v-else
                   type="button"
@@ -103,8 +134,13 @@ function handlePendingFeature(groupTitle, itemLabel) {
             <h2 class="section-heading">Tổng quan hôm nay</h2>
             <span class="menu-item-tag">Chờ tích hợp (T5)</span>
           </div>
+
           <div class="overview-slot-grid">
-            <div v-for="slot in overviewSlots" :key="slot.key" class="overview-slot-card">
+            <div
+              v-for="slot in overviewSlots"
+              :key="slot.key"
+              class="overview-slot-card"
+            >
               <span class="overview-slot-label">{{ slot.label }}</span>
               <span class="overview-slot-value">--</span>
             </div>
@@ -116,6 +152,7 @@ function handlePendingFeature(groupTitle, itemLabel) {
             <h2 class="section-heading">Đang quá hạn trả</h2>
             <span class="menu-item-tag">Chờ tích hợp (T5)</span>
           </div>
+
           <div class="overdue-slot-box">
             Khu vực hiển thị danh sách thiết bị quá hạn trả sẽ được tích hợp ở giai đoạn T5.
           </div>

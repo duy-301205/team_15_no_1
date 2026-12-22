@@ -1,3 +1,4 @@
+
 import { createRouter, createWebHistory } from 'vue-router'
 import { useAuth } from '@/composables/useAuth'
 import { setUnauthorizedHandler } from '@/services/api'
@@ -36,6 +37,12 @@ const routes = [
     meta: { requiresAuth: true, role: 'admin' },
   },
   {
+    path: '/admin/device-types',
+    name: 'device-types-search',
+    component: () => import('@/views/DeviceTypeListView.vue'),
+    meta: { requiresAuth: true, role: 'admin' },
+  },
+  {
     path: '/user',
     name: 'user-home',
     component: UserHomeView,
@@ -56,41 +63,55 @@ function getHomePathByRole(role) {
   if (role === 'admin') {
     return '/admin'
   }
+
   if (role === 'user') {
     return '/user'
   }
+
   return '/login'
 }
 
-// Khi API được bảo vệ trả 401 (hết phiên hoặc bị khóa), xóa trạng thái xác thực và về /login.
+// Handle unauthorized API responses.
 setUnauthorizedHandler(() => {
   const { clearAuth } = useAuth()
+
   clearAuth()
+
   if (router.currentRoute.value.path !== '/login') {
     router.replace('/login')
   }
 })
 
+// Check authentication before entering protected routes.
 router.beforeEach(async (to) => {
   const { isAuthenticated, role, ensureSession } = useAuth()
 
-  // Luôn kiểm tra phiên qua API me khi tải hoặc reload trang trước khi render route.
   await ensureSession()
 
   if (to.path === '/') {
-    return isAuthenticated.value ? getHomePathByRole(role.value) : '/login'
+    return isAuthenticated.value
+      ? getHomePathByRole(role.value)
+      : '/login'
   }
 
   if (to.meta.requiresAuth) {
     if (!isAuthenticated.value) {
       return '/login'
     }
+
     if (to.meta.role && to.meta.role !== role.value) {
-      return { path: '/login', query: { reason: 'forbidden' } }
+      return {
+        path: '/login',
+        query: { reason: 'forbidden' },
+      }
     }
   }
 
-  if (to.meta.guestOnly && isAuthenticated.value && to.query.reason !== 'forbidden') {
+  if (
+    to.meta.guestOnly &&
+    isAuthenticated.value &&
+    to.query.reason !== 'forbidden'
+  ) {
     return getHomePathByRole(role.value)
   }
 
