@@ -155,6 +155,111 @@ class DeviceTypeModel
         return $statement->fetchColumn() !== false;
     }
 
+    // Check whether a code belongs to another device type.
+    public function existsByCodeExceptId(string $code, int $id): bool
+    {
+        $statement = $this->db->prepare(
+            'SELECT 1
+             FROM device_types
+             WHERE code = :code
+             AND id <> :id
+             LIMIT 1'
+        );
+
+        $statement->execute([
+            'code' => $code,
+            'id' => $id,
+        ]);
+
+        return $statement->fetchColumn() !== false;
+    }
+
+    // Check whether a name belongs to another device type.
+    public function existsByNameExceptId(string $name, int $id): bool
+    {
+        $statement = $this->db->prepare(
+            'SELECT 1
+             FROM device_types
+             WHERE name = :name
+             AND id <> :id
+             LIMIT 1'
+        );
+
+        $statement->execute([
+            'name' => $name,
+            'id' => $id,
+        ]);
+
+        return $statement->fetchColumn() !== false;
+    }
+
+    // Update a device type.
+    // Returns false if the device type no longer exists.
+    // Prevents changing the code while devices are being assigned.
+    public function update(array $data): bool
+    {
+        $this->db->beginTransaction();
+
+        try {
+            // Lock the device type row before checking device usage.
+            $lock = $this->db->prepare(
+                'SELECT id, code
+                 FROM device_types
+                 WHERE id = :id
+                 FOR UPDATE'
+            );
+            $lock->execute(['id' => $data['id']]);
+            $current = $lock->fetch(PDO::FETCH_ASSOC);
+
+            if ($current === false) {
+                $this->db->commit();
+                return false;
+            }
+
+            // Check usage after acquiring the lock.
+            if ($data['code'] !== $current['code']) {
+                $usage = $this->db->prepare(
+                    'SELECT 1
+                     FROM devices
+                     WHERE device_type_id = :id
+                     LIMIT 1'
+                );
+                $usage->execute(['id' => $data['id']]);
+
+                if ($usage->fetchColumn() !== false) {
+                    throw new DomainException('DEVICE_TYPE_IN_USE');
+                }
+            }
+
+            $statement = $this->db->prepare(
+                'UPDATE device_types
+                 SET code = :code,
+                     name = :name,
+                     max_hours = :max_hours,
+                     description = :description
+                 WHERE id = :id'
+            );
+
+            $statement->execute([
+                'id' => $data['id'],
+                'code' => $data['code'],
+                'name' => $data['name'],
+                'max_hours' => $data['max_hours'],
+                'description' => $data['description'],
+            ]);
+
+            $this->db->commit();
+
+            return true;
+        } catch (Throwable $exception) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+
+            throw $exception;
+        }
+    }
+
     // Create a new device type.
     public function create(array $data): int
     {

@@ -1,4 +1,3 @@
-
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
@@ -13,21 +12,33 @@ const page = ref({ page: 1, per_page: 10, total: 0, total_pages: 1 })
 const busy = ref(false)
 const deleting = ref(false)
 const creating = ref(false)
+const editing = ref(false)
+const loadingEdit = ref(false)
+const saving = ref(false)
 const error = ref('')
 const notice = ref('')
 
-// Registration form
+// Registration form.
 const newCode = ref('')
 const newName = ref('')
 const newMaxHours = ref(null)
 const newDescription = ref('')
-
-// Registration steps: form, review, complete
 const createStep = ref('form')
 const registeredType = ref(null)
 
+// Edit form.
+const editId = ref(null)
+const editCode = ref('')
+const editName = ref('')
+const editMaxHours = ref(null)
+const editDescription = ref('')
+const editStep = ref('form')
+const updatedType = ref(null)
+
 let timer
 let activeSearch
+let editRequest = 0
+let activeEditController = null
 
 const firstRow = computed(
   () => (page.value.page - 1) * page.value.per_page + 1
@@ -49,7 +60,7 @@ async function refresh(number, signal) {
 
   if (signal.aborted) return
 
-  if (number > data.pagination.total_pages) {
+  if (number > data.pagination.total_pages && data.pagination.total_pages > 0) {
     return refresh(data.pagination.total_pages, signal)
   }
 
@@ -103,7 +114,7 @@ async function load(number, item = null) {
   }
 }
 
-// Move from the input form to the read-only review screen.
+// No6: Registration review.
 function reviewDeviceType() {
   if (creating.value) return
 
@@ -156,7 +167,6 @@ function reviewDeviceType() {
   createStep.value = 'review'
 }
 
-// Return to the form without clearing the entered information.
 function editRegistration() {
   if (creating.value) return
 
@@ -164,7 +174,6 @@ function editRegistration() {
   error.value = ''
 }
 
-// Submit registration only after explicit confirmation.
 async function confirmRegistration() {
   if (creating.value || createStep.value !== 'review') return
 
@@ -185,8 +194,6 @@ async function confirmRegistration() {
     }
 
     createStep.value = 'complete'
-
-    // Refresh the list after successful registration.
     await load(1)
   } catch (e) {
     if (e.status === 403) {
@@ -202,14 +209,12 @@ async function confirmRegistration() {
       error.value = e.message || 'Không thể đăng ký loại thiết bị.'
     }
 
-    // Keep the review data so the user can edit it.
     createStep.value = 'review'
   } finally {
     creating.value = false
   }
 }
 
-// Start another registration after completion.
 function startNewRegistration() {
   newCode.value = ''
   newName.value = ''
@@ -219,6 +224,226 @@ function startNewRegistration() {
   createStep.value = 'form'
   error.value = ''
   notice.value = ''
+}
+
+// No7: Open edit form and load the latest record.
+async function startEdit(item) {
+  if (editing.value || saving.value || busy.value || creating.value) return
+
+  activeEditController?.abort()
+  activeEditController = new AbortController()
+
+  const requestId = ++editRequest
+  const controller = activeEditController
+
+  error.value = ''
+  notice.value = ''
+  editId.value = item.id
+  editing.value = true
+  loadingEdit.value = true
+  editStep.value = 'form'
+  updatedType.value = null
+
+  // Do not show stale values from a previous record.
+  editCode.value = ''
+  editName.value = ''
+  editMaxHours.value = null
+  editDescription.value = ''
+
+  try {
+    // Pass AbortSignal so a cancelled request can be stopped.
+    const result = await deviceTypes.get(item.id, controller.signal)
+
+    if (controller.signal.aborted || requestId !== editRequest) return
+
+    if (result.success !== true || !result.data) {
+      throw new Error(result.message || 'Không thể lấy thông tin loại thiết bị.')
+    }
+
+    const data = result.data
+
+    editId.value = data.id
+    editCode.value = data.code || ''
+    editName.value = data.name || ''
+    editMaxHours.value = Number(data.max_hours)
+    editDescription.value = data.description || ''
+  } catch (e) {
+    if (controller.signal.aborted || requestId !== editRequest) return
+
+    editing.value = false
+    editId.value = null
+
+    if (e.status === 403) {
+      await router.replace({
+        path: '/login',
+        query: { reason: 'forbidden' },
+      })
+    } else if (e.status === 404) {
+      const notFoundMessage = e.message || 'Không tìm thấy loại thiết bị.'
+      await load(page.value.page)
+      if (!error.value) {
+        error.value = notFoundMessage
+      }
+    } else {
+      error.value = e.message || 'Không thể tải thông tin loại thiết bị.'
+    }
+  } finally {
+    if (activeEditController === controller) {
+      activeEditController = null
+    }
+    if (requestId === editRequest) {
+      loadingEdit.value = false
+    }
+  }
+}
+
+// Cancel editing and invalidate any pending GET response.
+function cancelEdit() {
+  if (saving.value) return
+
+  editRequest++
+  activeEditController?.abort()
+  activeEditController = null
+
+  editing.value = false
+  loadingEdit.value = false
+  editId.value = null
+  editCode.value = ''
+  editName.value = ''
+  editMaxHours.value = null
+  editDescription.value = ''
+  updatedType.value = null
+  editStep.value = 'form'
+  error.value = ''
+}
+
+// Validate and display read-only update review.
+function reviewUpdate() {
+  if (
+    loadingEdit.value ||
+    saving.value ||
+    editId.value === null ||
+    editStep.value !== 'form'
+  ) return
+
+  const code = editCode.value.trim()
+  const name = editName.value.trim()
+  const maxHours = Number(editMaxHours.value)
+  const description = editDescription.value.trim()
+
+  error.value = ''
+
+  if (!/^[A-Z]{2}$/.test(code)) {
+    error.value = 'Mã loại thiết bị phải gồm đúng 2 chữ cái in hoa.'
+    return
+  }
+
+  if (!name) {
+    error.value = 'Tên loại thiết bị là bắt buộc.'
+    return
+  }
+
+  if (name.length > 50) {
+    error.value = 'Tên loại thiết bị không được vượt quá 50 ký tự.'
+    return
+  }
+
+  if (
+    editMaxHours.value === null ||
+    editMaxHours.value === '' ||
+    !Number.isInteger(maxHours) ||
+    maxHours < 1 ||
+    maxHours > 168
+  ) {
+    error.value = 'Số giờ mượn tối đa phải là số nguyên từ 1 đến 168.'
+    return
+  }
+
+  if (description.length > 500) {
+    error.value = 'Mô tả không được vượt quá 500 ký tự.'
+    return
+  }
+
+  updatedType.value = {
+    id: editId.value,
+    code,
+    name,
+    max_hours: maxHours,
+    description,
+  }
+
+  editStep.value = 'review'
+}
+
+// Return to edit form without losing entered data.
+function editUpdateAgain() {
+  if (saving.value || editStep.value !== 'review') return
+
+  editStep.value = 'form'
+  error.value = ''
+}
+
+// Submit update after explicit confirmation.
+async function confirmUpdate() {
+  if (
+    saving.value ||
+    loadingEdit.value ||
+    editId.value === null ||
+    editStep.value !== 'review' ||
+    updatedType.value?.id !== editId.value
+  ) return
+
+  saving.value = true
+  error.value = ''
+  notice.value = ''
+
+  let saved = false
+
+  try {
+    const result = await deviceTypes.update(editId.value, {
+      code: updatedType.value.code,
+      name: updatedType.value.name,
+      max_hours: updatedType.value.max_hours,
+      description: updatedType.value.description,
+    })
+
+    if (result.success !== true) {
+      throw new Error(result.message || 'Không thể cập nhật loại thiết bị.')
+    }
+
+    saved = true
+    editStep.value = 'complete'
+    await load(page.value.page)
+  } catch (e) {
+    if (saved) {
+      if (e.status === 403) {
+        await router.replace({
+          path: '/login',
+          query: { reason: 'forbidden' },
+        })
+      } else {
+        error.value = e.message || 'Đã cập nhật nhưng không thể tải lại danh sách.'
+      }
+      return
+    }
+
+    if (e.status === 403) {
+      await router.replace({
+        path: '/login',
+        query: { reason: 'forbidden' },
+      })
+    } else if (e.status === 404) {
+      error.value = e.message || 'Không tìm thấy loại thiết bị cần cập nhật.'
+    } else if (e.status === 409) {
+      error.value = e.message || 'Mã hoặc tên loại thiết bị đã tồn tại, hoặc mã không được phép thay đổi.'
+    } else if (e.status === 422) {
+      error.value = e.message || 'Thông tin loại thiết bị không hợp lệ.'
+    } else {
+      error.value = e.message || 'Không thể cập nhật loại thiết bị.'
+    }
+  } finally {
+    saving.value = false
+  }
 }
 
 function search() {
@@ -256,6 +481,8 @@ onMounted(search)
 onBeforeUnmount(() => {
   clearTimeout(timer)
   activeSearch?.abort()
+  activeEditController?.abort()
+  editRequest++
 })
 </script>
 
@@ -270,7 +497,7 @@ onBeforeUnmount(() => {
         <span aria-current="page">Quản lý loại thiết bị</span>
       </nav>
 
-      <section class="card" :aria-busy="busy || creating">
+      <section class="card" :aria-busy="busy || creating || saving || loadingEdit">
         <div class="heading">
           <h1>Quản lý loại thiết bị</h1>
         </div>
@@ -331,10 +558,7 @@ onBeforeUnmount(() => {
               ></textarea>
             </label>
 
-            <button
-              type="submit"
-              class="btn btn-primary"
-            >
+            <button type="submit" class="btn btn-primary">
               Tiếp tục xác nhận
             </button>
           </form>
@@ -357,17 +581,14 @@ onBeforeUnmount(() => {
               <dt>Mã loại</dt>
               <dd>{{ registeredType.code }}</dd>
             </div>
-
             <div>
               <dt>Tên loại thiết bị</dt>
               <dd>{{ registeredType.name }}</dd>
             </div>
-
             <div>
               <dt>Số giờ mượn tối đa</dt>
               <dd>{{ registeredType.max_hours }} giờ</dd>
             </div>
-
             <div>
               <dt>Mô tả</dt>
               <dd>{{ registeredType.description || 'Không có' }}</dd>
@@ -395,7 +616,7 @@ onBeforeUnmount(() => {
           </div>
         </section>
 
-        <!-- No6: Registration completion screen -->
+        <!-- No6: Registration completion -->
         <section
           v-else-if="createStep === 'complete'"
           class="registration-complete"
@@ -431,6 +652,191 @@ onBeforeUnmount(() => {
           {{ error }}
         </p>
 
+        <!-- No7: Edit form, loading state, review, and completion -->
+        <section v-if="editing" class="edit-form">
+          <div v-if="loadingEdit" class="edit-loading">
+            <h2>Chỉnh sửa loại thiết bị</h2>
+
+            <p role="status" class="loading-message">
+              Đang tải thông tin loại thiết bị...
+            </p>
+
+            <button
+              type="button"
+              class="btn btn-secondary"
+              @click="cancelEdit"
+            >
+              Hủy
+            </button>
+          </div>
+
+          <template v-else-if="editStep === 'form'">
+            <h2>Chỉnh sửa loại thiết bị</h2>
+
+            <form @submit.prevent="reviewUpdate">
+              <label>
+                Mã loại
+                <input
+                  v-model="editCode"
+                  class="form-control"
+                  type="text"
+                  maxlength="2"
+                  pattern="[A-Z]{2}"
+                  title="Nhập đúng 2 chữ cái in hoa."
+                  required
+                  :disabled="saving"
+                />
+              </label>
+
+              <label>
+                Tên loại thiết bị
+                <input
+                  v-model="editName"
+                  class="form-control"
+                  type="text"
+                  maxlength="50"
+                  required
+                  :disabled="saving"
+                />
+              </label>
+
+              <label>
+                Số giờ mượn tối đa
+                <input
+                  v-model.number="editMaxHours"
+                  class="form-control"
+                  type="number"
+                  min="1"
+                  max="168"
+                  step="1"
+                  required
+                  :disabled="saving"
+                />
+              </label>
+
+              <label>
+                Mô tả
+                <textarea
+                  v-model="editDescription"
+                  class="form-control"
+                  maxlength="500"
+                  rows="3"
+                  :disabled="saving"
+                ></textarea>
+              </label>
+
+              <div class="edit-actions">
+                <button
+                  type="submit"
+                  class="btn btn-primary"
+                  :disabled="saving || loadingEdit"
+                >
+                  Tiếp tục xác nhận
+                </button>
+
+                <button
+                  type="button"
+                  class="btn btn-secondary"
+                  :disabled="saving"
+                  @click="cancelEdit"
+                >
+                  Hủy
+                </button>
+              </div>
+            </form>
+          </template>
+
+          <!-- No7: Read-only update review -->
+          <section
+            v-else-if="editStep === 'review'"
+            class="registration-review edit-subpanel"
+            aria-labelledby="update-review-heading"
+          >
+            <h2 id="update-review-heading">Xác nhận thông tin cập nhật</h2>
+
+            <p class="review-description">
+              Vui lòng kiểm tra thông tin trước khi lưu thay đổi.
+            </p>
+
+            <dl class="review-details">
+              <div>
+                <dt>Mã loại</dt>
+                <dd>{{ updatedType.code }}</dd>
+              </div>
+              <div>
+                <dt>Tên loại thiết bị</dt>
+                <dd>{{ updatedType.name }}</dd>
+              </div>
+              <div>
+                <dt>Số giờ mượn tối đa</dt>
+                <dd>{{ updatedType.max_hours }} giờ</dd>
+              </div>
+              <div>
+                <dt>Mô tả</dt>
+                <dd>{{ updatedType.description || 'Không có' }}</dd>
+              </div>
+            </dl>
+
+            <div class="review-actions">
+              <button
+                type="button"
+                class="btn btn-secondary"
+                :disabled="saving"
+                @click="editUpdateAgain"
+              >
+                Sửa lại
+              </button>
+
+              <button
+                type="button"
+                class="btn btn-secondary"
+                :disabled="saving"
+                @click="cancelEdit"
+              >
+                Hủy
+              </button>
+
+              <button
+                type="button"
+                class="btn btn-primary"
+                :disabled="saving"
+                @click="confirmUpdate"
+              >
+                {{ saving ? 'Đang cập nhật...' : 'Xác nhận cập nhật' }}
+              </button>
+            </div>
+          </section>
+
+          <!-- No7: Update completion -->
+          <section
+            v-else-if="editStep === 'complete'"
+            class="registration-complete edit-subpanel"
+            aria-labelledby="update-complete-heading"
+            role="status"
+          >
+            <h2 id="update-complete-heading">Cập nhật thành công!</h2>
+
+            <p>
+              Loại thiết bị
+              <strong>{{ updatedType.name }}</strong>
+              đã được cập nhật thành công.
+            </p>
+
+            <p>
+              Mã loại: <strong>{{ updatedType.code }}</strong>
+            </p>
+
+            <button
+              type="button"
+              class="btn btn-primary"
+              :disabled="saving"
+              @click="cancelEdit"
+            >
+              {{ saving ? 'Đang tải lại...' : 'Quay lại danh sách' }}
+            </button>
+          </section>
+        </section>
+
         <!-- No5: Search device types -->
         <form class="search-form" @submit.prevent="search">
           <label class="keyword">
@@ -445,11 +851,7 @@ onBeforeUnmount(() => {
             />
           </label>
 
-          <button
-            class="btn btn-primary"
-            type="submit"
-            :disabled="deleting"
-          >
+          <button class="btn btn-primary" type="submit" :disabled="deleting">
             Tìm kiếm
           </button>
 
@@ -497,11 +899,20 @@ onBeforeUnmount(() => {
                 <td>{{ item.name }}</td>
                 <td>{{ item.max_hours }} giờ</td>
                 <td>{{ item.description || '—' }}</td>
-                <td>
+                <td class="actions">
+                  <button
+                    type="button"
+                    class="action edit"
+                    :disabled="busy || creating || editing || deleting"
+                    @click="startEdit(item)"
+                  >
+                    Sửa
+                  </button>
+
                   <button
                     type="button"
                     class="action delete"
-                    :disabled="busy || creating"
+                    :disabled="busy || creating || editing || deleting"
                     @click="remove(item)"
                   >
                     Xóa
@@ -566,36 +977,57 @@ h1 {
 }
 
 .create-form,
+.edit-form,
 .registration-review,
 .registration-complete {
   padding: 20px 0;
   border-bottom: 1px solid var(--color-border);
 }
 
-.create-form form {
+.edit-subpanel {
+  padding: 0;
+  border-bottom: 0;
+}
+
+.create-form form,
+.edit-form form {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
 }
 
 .create-form h2,
+.edit-form h2,
 .registration-review h2,
 .registration-complete h2 {
   margin: 0 0 16px;
   font-size: 18px;
 }
 
-.create-form h2 {
+.create-form h2,
+.edit-form h2 {
   grid-column: 1 / -1;
 }
 
-.create-form .form-control {
+.create-form .form-control,
+.edit-form .form-control {
   width: 100%;
   box-sizing: border-box;
 }
 
 .create-form button {
   justify-self: start;
+}
+
+.edit-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.loading-message {
+  padding: 12px;
+  color: var(--color-text-secondary);
 }
 
 .registration-review {
@@ -728,6 +1160,10 @@ td:nth-child(5) {
   overflow-wrap: anywhere;
 }
 
+.actions {
+  white-space: nowrap;
+}
+
 .action {
   min-height: 38px;
   padding: 0 12px;
@@ -738,6 +1174,13 @@ td:nth-child(5) {
   font: inherit;
   font-weight: 600;
   cursor: pointer;
+  margin-right: 6px;
+}
+
+.action.edit {
+  border-color: var(--color-border-strong);
+  background: var(--color-surface-muted);
+  color: var(--color-text);
 }
 
 .action:disabled {
@@ -745,9 +1188,13 @@ td:nth-child(5) {
   opacity: 0.55;
 }
 
-.action:enabled:hover {
+.action.delete:enabled:hover {
   background: var(--color-danger);
   color: white;
+}
+
+.action.edit:enabled:hover {
+  background: var(--color-border);
 }
 
 .empty {
@@ -795,15 +1242,18 @@ td:nth-child(5) {
     padding: 14px;
   }
 
-  .create-form form {
+  .create-form form,
+  .edit-form form {
     grid-template-columns: 1fr;
   }
 
-  .create-form h2 {
+  .create-form h2,
+  .edit-form h2 {
     grid-column: auto;
   }
 
   .create-form label,
+  .edit-form label,
   .search-form label {
     width: 100%;
   }
