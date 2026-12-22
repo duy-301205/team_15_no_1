@@ -10,9 +10,10 @@ export default {
     },
 
     // Get a device type by ID.
-    get(id) {
+    get(id, signal) {
         return api.get(endpoint, {
             params: { id },
+            signal,
         })
     },
 

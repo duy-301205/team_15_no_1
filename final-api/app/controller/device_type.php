@@ -52,15 +52,17 @@ class DeviceTypeController
 
         $code = $input['code'] ?? null;
         $name = $input['name'] ?? null;
-        $maxHours = $input['max_hours'] ?? 8;
+        $maxHours = $input['max_hours'] ?? null;
         $description = $input['description'] ?? '';
 
         $errors = [];
 
+        // Validate device type code.
         if (!is_string($code) || preg_match('/^[A-Z]{2}$/', $code) !== 1) {
             $errors['code'] = 'Mã loại thiết bị phải gồm đúng 2 chữ cái in hoa.';
         }
 
+        // Validate device type name.
         if (!is_string($name)) {
             $errors['name'] = 'Tên loại thiết bị là bắt buộc.';
         } else {
@@ -73,10 +75,12 @@ class DeviceTypeController
             }
         }
 
+        // max_hours is required and must be an integer from 1 to 168.
         if (!is_int($maxHours) || $maxHours < 1 || $maxHours > 168) {
             $errors['max_hours'] = 'Số giờ mượn tối đa phải là số nguyên từ 1 đến 168.';
         }
 
+        // Validate description.
         if (!is_string($description)) {
             $errors['description'] = 'Mô tả phải là văn bản.';
         } elseif (mb_strlen($description, 'UTF-8') > 500) {
@@ -91,16 +95,26 @@ class DeviceTypeController
             );
         }
 
+        // Check duplicate code.
         if ($this->model->existsByCode($code)) {
-            throw new ApiException(409, 'Mã loại thiết bị đã tồn tại.', [
-                'code' => 'Mã này đã được sử dụng.',
-            ]);
+            throw new ApiException(
+                409,
+                'Mã loại thiết bị đã tồn tại.',
+                [
+                    'code' => 'Mã này đã được sử dụng.',
+                ]
+            );
         }
 
+        // Check duplicate name.
         if ($this->model->existsByName($name)) {
-            throw new ApiException(409, 'Tên loại thiết bị đã tồn tại.', [
-                'name' => 'Tên này đã được sử dụng.',
-            ]);
+            throw new ApiException(
+                409,
+                'Tên loại thiết bị đã tồn tại.',
+                [
+                    'name' => 'Tên này đã được sử dụng.',
+                ]
+            );
         }
 
         try {
@@ -132,9 +146,7 @@ class DeviceTypeController
     // Update an existing device type.
     public function update(int $id): never
     {
-        $deviceType = $this->model->find($id);
-
-        if ($deviceType === null) {
+        if ($this->model->find($id) === null) {
             throw new ApiException(404, 'Không tìm thấy loại thiết bị.');
         }
 
@@ -181,29 +193,53 @@ class DeviceTypeController
             );
         }
 
-        if ($code !== $deviceType['code'] && $this->model->hasDevices($id)) {
-            throw new ApiException(
-                409,
-                'Không thể thay đổi mã vì đã có thiết bị sử dụng loại thiết bị này.',
-                [
-                    'code' => 'Không thể thay đổi mã khi loại thiết bị đang được sử dụng.',
-                ]
-            );
-        }
-
-        if ($this->model->existsByCodeExceptId($code, $id)) {
-            throw new ApiException(409, 'Mã loại thiết bị đã tồn tại.', [
-                'code' => 'Mã này đã được sử dụng.',
-            ]);
-        }
-
-        if ($this->model->existsByNameExceptId($name, $id)) {
-            throw new ApiException(409, 'Tên loại thiết bị đã tồn tại.', [
-                'name' => 'Tên này đã được sử dụng.',
-            ]);
-        }
+        $pdo = db();
+        $startedTransaction = !$pdo->inTransaction();
 
         try {
+            if ($startedTransaction) {
+                $pdo->beginTransaction();
+            }
+
+            // Lock the row first so fk_devices_type blocks concurrent device assignments until commit/rollback.
+            $lockStatement = $pdo->prepare(
+                'SELECT id, code, name, max_hours, description
+                 FROM device_types
+                 WHERE id = :id
+                 FOR UPDATE'
+            );
+            $lockStatement->execute(['id' => $id]);
+            $deviceType = $lockStatement->fetch(PDO::FETCH_ASSOC);
+
+            if ($deviceType === false) {
+                throw new ApiException(
+                    404,
+                    'Loại thiết bị không còn tồn tại hoặc đã bị xóa.'
+                );
+            }
+
+            if ($code !== $deviceType['code'] && $this->model->hasDevices($id)) {
+                throw new ApiException(
+                    409,
+                    'Không thể thay đổi mã vì đã có thiết bị sử dụng loại thiết bị này.',
+                    [
+                        'code' => 'Không thể thay đổi mã khi loại thiết bị đang được sử dụng.',
+                    ]
+                );
+            }
+
+            if ($this->model->existsByCodeExceptId($code, $id)) {
+                throw new ApiException(409, 'Mã loại thiết bị đã tồn tại.', [
+                    'code' => 'Mã này đã được sử dụng.',
+                ]);
+            }
+
+            if ($this->model->existsByNameExceptId($name, $id)) {
+                throw new ApiException(409, 'Tên loại thiết bị đã tồn tại.', [
+                    'name' => 'Tên này đã được sử dụng.',
+                ]);
+            }
+
             $updated = $this->model->update([
                 'id' => $id,
                 'code' => $code,
@@ -218,8 +254,16 @@ class DeviceTypeController
                     'Loại thiết bị không còn tồn tại hoặc đã bị xóa.'
                 );
             }
-        } catch (PDOException $exception) {
-            if (($exception->errorInfo[1] ?? null) === 1062) {
+
+            if ($startedTransaction) {
+                $pdo->commit();
+            }
+        } catch (Throwable $exception) {
+            if ($startedTransaction && $pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+
+            if ($exception instanceof PDOException && ($exception->errorInfo[1] ?? null) === 1062) {
                 throw new ApiException(
                     409,
                     'Mã hoặc tên loại thiết bị đã tồn tại.'
@@ -229,6 +273,7 @@ class DeviceTypeController
             throw $exception;
         }
 
+        // Keep json_response() outside the transaction because it exits (: never).
         json_response(
             true,
             'Cập nhật loại thiết bị thành công.',
@@ -270,7 +315,10 @@ class DeviceTypeController
             throw $exception;
         }
 
-        json_response(true, 'Xóa loại thiết bị thành công.');
+        json_response(
+            true,
+            'Xóa loại thiết bị thành công.'
+        );
     }
 }
 
