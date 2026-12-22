@@ -13,6 +13,8 @@ const page = ref({ page: 1, per_page: 10, total: 0, total_pages: 1 })
 const busy = ref(false)
 const deleting = ref(false)
 const creating = ref(false)
+const editing = ref(false)
+const saving = ref(false)
 const error = ref('')
 const notice = ref('')
 
@@ -21,6 +23,13 @@ const newCode = ref('')
 const newName = ref('')
 const newMaxHours = ref(8)
 const newDescription = ref('')
+
+// Edit form
+const editId = ref(null)
+const editCode = ref('')
+const editName = ref('')
+const editMaxHours = ref(8)
+const editDescription = ref('')
 
 let timer
 let activeSearch
@@ -45,7 +54,7 @@ async function refresh(number, signal) {
 
   if (signal.aborted) return
 
-  if (number > data.pagination.total_pages) {
+  if (number > data.pagination.total_pages && data.pagination.total_pages > 0) {
     return refresh(data.pagination.total_pages, signal)
   }
 
@@ -154,6 +163,111 @@ async function createDeviceType() {
   }
 }
 
+// Open the edit form and fetch the latest device type.
+async function startEdit(item) {
+  if (editing.value || saving.value || busy.value) return
+
+  error.value = ''
+  notice.value = ''
+  editing.value = true
+  editId.value = item.id
+
+  try {
+    const result = await deviceTypes.get(item.id)
+
+    if (result.success !== true || !result.data) {
+      throw new Error(result.message || 'Không thể lấy thông tin loại thiết bị.')
+    }
+
+    const data = result.data
+
+    editId.value = data.id
+    editCode.value = data.code || ''
+    editName.value = data.name || ''
+    editMaxHours.value = Number(data.max_hours)
+    editDescription.value = data.description || ''
+  } catch (e) {
+    editing.value = false
+    editId.value = null
+
+    if (e.status === 403) {
+      await router.replace({
+        path: '/login',
+        query: { reason: 'forbidden' },
+      })
+    } else if (e.status === 404) {
+      error.value = e.message || 'Không tìm thấy loại thiết bị.'
+      await load(page.value.page)
+    } else {
+      error.value = e.message || 'Không thể tải thông tin loại thiết bị.'
+    }
+  }
+}
+
+// Cancel editing.
+function cancelEdit() {
+  if (saving.value) return
+
+  editing.value = false
+  editId.value = null
+  editCode.value = ''
+  editName.value = ''
+  editMaxHours.value = 8
+  editDescription.value = ''
+  error.value = ''
+}
+
+// Save edited device type.
+async function updateDeviceType() {
+  if (saving.value || editId.value === null) return
+
+  const code = editCode.value.trim()
+  const name = editName.value.trim()
+  const maxHours = Number(editMaxHours.value)
+  const description = editDescription.value
+
+  saving.value = true
+  error.value = ''
+  notice.value = ''
+
+  try {
+    const result = await deviceTypes.update(editId.value, {
+      code,
+      name,
+      max_hours: maxHours,
+      description,
+    })
+
+    if (result.success !== true) {
+      throw new Error(result.message || 'Không thể cập nhật loại thiết bị.')
+    }
+
+    editing.value = false
+    editId.value = null
+
+    await load(page.value.page)
+
+    notice.value = result.message || 'Cập nhật loại thiết bị thành công.'
+  } catch (e) {
+    if (e.status === 403) {
+      await router.replace({
+        path: '/login',
+        query: { reason: 'forbidden' },
+      })
+    } else if (e.status === 404) {
+      error.value = e.message || 'Không tìm thấy loại thiết bị cần cập nhật.'
+    } else if (e.status === 409) {
+      error.value = e.message || 'Mã hoặc tên loại thiết bị đã tồn tại, hoặc mã không được phép thay đổi.'
+    } else if (e.status === 422) {
+      error.value = e.message || 'Thông tin loại thiết bị không hợp lệ.'
+    } else {
+      error.value = e.message || 'Không thể cập nhật loại thiết bị.'
+    }
+  } finally {
+    saving.value = false
+  }
+}
+
 function search() {
   load(1)
 }
@@ -203,7 +317,7 @@ onBeforeUnmount(() => {
         <span aria-current="page">Quản lý loại thiết bị</span>
       </nav>
 
-      <section class="card" :aria-busy="busy || creating">
+      <section class="card" :aria-busy="busy || creating || saving">
         <div class="heading">
           <h1>Quản lý loại thiết bị</h1>
         </div>
@@ -273,6 +387,85 @@ onBeforeUnmount(() => {
           >
             {{ creating ? 'Đang đăng ký...' : 'Đăng ký loại thiết bị' }}
           </button>
+        </form>
+
+        <!-- No7: Edit device type -->
+        <form
+          v-if="editing"
+          class="edit-form"
+          @submit.prevent="updateDeviceType"
+        >
+          <h2>Chỉnh sửa loại thiết bị</h2>
+
+          <label>
+            Mã loại
+            <input
+              v-model="editCode"
+              class="form-control"
+              type="text"
+              maxlength="2"
+              pattern="[A-Z]{2}"
+              title="Nhập đúng 2 chữ cái in hoa."
+              required
+              :disabled="saving"
+            />
+          </label>
+
+          <label>
+            Tên loại thiết bị
+            <input
+              v-model="editName"
+              class="form-control"
+              type="text"
+              maxlength="50"
+              required
+              :disabled="saving"
+            />
+          </label>
+
+          <label>
+            Số giờ mượn tối đa
+            <input
+              v-model.number="editMaxHours"
+              class="form-control"
+              type="number"
+              min="1"
+              max="168"
+              step="1"
+              required
+              :disabled="saving"
+            />
+          </label>
+
+          <label>
+            Mô tả
+            <textarea
+              v-model="editDescription"
+              class="form-control"
+              maxlength="500"
+              rows="3"
+              :disabled="saving"
+            ></textarea>
+          </label>
+
+          <div class="edit-actions">
+            <button
+              type="submit"
+              class="btn btn-primary"
+              :disabled="saving"
+            >
+              {{ saving ? 'Đang lưu...' : 'Lưu thay đổi' }}
+            </button>
+
+            <button
+              type="button"
+              class="btn btn-secondary"
+              :disabled="saving"
+              @click="cancelEdit"
+            >
+              Hủy
+            </button>
+          </div>
         </form>
 
         <!-- No5: Search device types -->
@@ -349,11 +542,20 @@ onBeforeUnmount(() => {
                 <td>{{ item.name }}</td>
                 <td>{{ item.max_hours }} giờ</td>
                 <td>{{ item.description || '—' }}</td>
-                <td>
+                <td class="actions">
+                  <button
+                    type="button"
+                    class="action edit"
+                    :disabled="busy || creating || editing || deleting"
+                    @click="startEdit(item)"
+                  >
+                    Sửa
+                  </button>
+
                   <button
                     type="button"
                     class="action delete"
-                    :disabled="busy || creating"
+                    :disabled="busy || creating || editing || deleting"
                     @click="remove(item)"
                   >
                     Xóa
@@ -417,7 +619,8 @@ h1 {
   font-size: 24px;
 }
 
-.create-form {
+.create-form,
+.edit-form {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
@@ -425,19 +628,27 @@ h1 {
   border-bottom: 1px solid var(--color-border);
 }
 
-.create-form h2 {
+.create-form h2,
+.edit-form h2 {
   grid-column: 1 / -1;
   margin: 0;
   font-size: 18px;
 }
 
-.create-form .form-control {
+.create-form .form-control,
+.edit-form .form-control {
   width: 100%;
   box-sizing: border-box;
 }
 
 .create-form button {
   justify-self: start;
+}
+
+.edit-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }
 
 .search-form,
@@ -513,6 +724,10 @@ td:nth-child(5) {
   overflow-wrap: anywhere;
 }
 
+.actions {
+  white-space: nowrap;
+}
+
 .action {
   min-height: 38px;
   padding: 0 12px;
@@ -523,6 +738,13 @@ td:nth-child(5) {
   font: inherit;
   font-weight: 600;
   cursor: pointer;
+  margin-right: 6px;
+}
+
+.action.edit {
+  border-color: var(--color-border-strong);
+  background: var(--color-surface-muted);
+  color: var(--color-text);
 }
 
 .action:disabled {
@@ -530,9 +752,13 @@ td:nth-child(5) {
   opacity: 0.55;
 }
 
-.action:enabled:hover {
+.action.delete:enabled:hover {
   background: var(--color-danger);
   color: white;
+}
+
+.action.edit:enabled:hover {
+  background: var(--color-border);
 }
 
 .empty {
@@ -580,15 +806,18 @@ td:nth-child(5) {
     padding: 14px;
   }
 
-  .create-form {
+  .create-form,
+  .edit-form {
     grid-template-columns: 1fr;
   }
 
-  .create-form h2 {
+  .create-form h2,
+  .edit-form h2 {
     grid-column: auto;
   }
 
   .create-form label,
+  .edit-form label,
   .search-form label {
     width: 100%;
   }

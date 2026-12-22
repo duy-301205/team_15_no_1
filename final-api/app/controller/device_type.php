@@ -29,6 +29,22 @@ class DeviceTypeController
         );
     }
 
+    // Get a device type by ID.
+    public function show(int $id): never
+    {
+        $deviceType = $this->model->find($id);
+
+        if ($deviceType === null) {
+            throw new ApiException(404, 'Device type not found.');
+        }
+
+        json_response(
+            true,
+            'Device type retrieved successfully.',
+            $deviceType
+        );
+    }
+
     // Register a new device type.
     public function store(): never
     {
@@ -91,7 +107,6 @@ class DeviceTypeController
                 'description' => $description === '' ? null : $description,
             ]);
         } catch (PDOException $exception) {
-            // Handle a duplicate created by a concurrent request.
             if (($exception->errorInfo[1] ?? null) === 1062) {
                 throw new ApiException(409, 'Device type code or name already exists.');
             }
@@ -104,6 +119,101 @@ class DeviceTypeController
             'Device type registered successfully.',
             ['id' => $id],
             201
+        );
+    }
+
+    // Update an existing device type.
+    public function update(int $id): never
+    {
+        $deviceType = $this->model->find($id);
+
+        if ($deviceType === null) {
+            throw new ApiException(404, 'Device type not found.');
+        }
+
+        $input = read_json_body();
+
+        $code = $input['code'] ?? null;
+        $name = $input['name'] ?? null;
+        $maxHours = $input['max_hours'] ?? null;
+        $description = $input['description'] ?? '';
+
+        $errors = [];
+
+        if (!is_string($code) || preg_match('/^[A-Z]{2}$/', $code) !== 1) {
+            $errors['code'] = 'Code must contain exactly two uppercase letters.';
+        }
+
+        if (!is_string($name)) {
+            $errors['name'] = 'Name is required.';
+        } else {
+            $name = trim($name);
+
+            if ($name === '') {
+                $errors['name'] = 'Name is required.';
+            } elseif (mb_strlen($name, 'UTF-8') > 50) {
+                $errors['name'] = 'Name must not exceed 50 characters.';
+            }
+        }
+
+        if (!is_int($maxHours) || $maxHours < 1 || $maxHours > 168) {
+            $errors['max_hours'] = 'Maximum borrow hours must be an integer from 1 to 168.';
+        }
+
+        if (!is_string($description)) {
+            $errors['description'] = 'Description must be text.';
+        } elseif (mb_strlen($description, 'UTF-8') > 500) {
+            $errors['description'] = 'Description must not exceed 500 characters.';
+        }
+
+        if ($errors !== []) {
+            throw new ApiException(422, 'Invalid device type information.', $errors);
+        }
+
+        // A device type code cannot be changed once devices use it.
+        if ($code !== $deviceType['code'] && $this->model->hasDevices($id)) {
+            throw new ApiException(
+                409,
+                'Cannot change the code because devices are using this device type.',
+                [
+                    'code' => 'The code cannot be changed while devices use this type.',
+                ]
+            );
+        }
+
+        // Exclude the current record when checking duplicates.
+        if ($this->model->existsByCodeExceptId($code, $id)) {
+            throw new ApiException(409, 'Device type code already exists.', [
+                'code' => 'This code is already in use.',
+            ]);
+        }
+
+        if ($this->model->existsByNameExceptId($name, $id)) {
+            throw new ApiException(409, 'Device type name already exists.', [
+                'name' => 'This name is already in use.',
+            ]);
+        }
+
+        try {
+            $this->model->update([
+                'id' => $id,
+                'code' => $code,
+                'name' => $name,
+                'max_hours' => $maxHours,
+                'description' => $description === '' ? null : $description,
+            ]);
+        } catch (PDOException $exception) {
+            if (($exception->errorInfo[1] ?? null) === 1062) {
+                throw new ApiException(409, 'Device type code or name already exists.');
+            }
+
+            throw $exception;
+        }
+
+        json_response(
+            true,
+            'Device type updated successfully.',
+            ['id' => $id]
         );
     }
 
@@ -149,7 +259,7 @@ class DeviceTypeController
 if (basename($_SERVER['SCRIPT_FILENAME'] ?? '') === basename(__FILE__)) {
     api_init();
 
-    $method = require_method(['GET', 'POST', 'DELETE']);
+    $method = require_method(['GET', 'POST', 'PUT', 'DELETE']);
 
     require_admin();
 
@@ -158,11 +268,21 @@ if (basename($_SERVER['SCRIPT_FILENAME'] ?? '') === basename(__FILE__)) {
     );
 
     if ($method === 'GET') {
+        if (isset($_GET['id'])) {
+            $id = positive_integer($_GET['id'], 'id');
+            $controller->show($id);
+        }
+
         $controller->index();
     }
 
     if ($method === 'POST') {
         $controller->store();
+    }
+
+    if ($method === 'PUT') {
+        $id = positive_integer($_GET['id'] ?? null, 'id');
+        $controller->update($id);
     }
 
     if ($method === 'DELETE') {

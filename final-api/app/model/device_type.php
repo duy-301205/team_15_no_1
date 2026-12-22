@@ -155,6 +155,65 @@ class DeviceTypeModel
         return $statement->fetchColumn() !== false;
     }
 
+    // Check whether a code belongs to another device type.
+    public function existsByCodeExceptId(string $code, int $id): bool
+    {
+        $statement = $this->db->prepare(
+            'SELECT 1
+             FROM device_types
+             WHERE code = :code
+             AND id <> :id
+             LIMIT 1'
+        );
+
+        $statement->execute([
+            'code' => $code,
+            'id' => $id,
+        ]);
+
+        return $statement->fetchColumn() !== false;
+    }
+
+    // Check whether a name belongs to another device type.
+    public function existsByNameExceptId(string $name, int $id): bool
+    {
+        $statement = $this->db->prepare(
+            'SELECT 1
+             FROM device_types
+             WHERE name = :name
+             AND id <> :id
+             LIMIT 1'
+        );
+
+        $statement->execute([
+            'name' => $name,
+            'id' => $id,
+        ]);
+
+        return $statement->fetchColumn() !== false;
+    }
+
+    // Update a device type.
+    public function update(array $data): void
+    {
+        $statement = $this->db->prepare(
+            'UPDATE device_types
+             SET code = :code,
+                 name = :name,
+                 max_hours = :max_hours,
+                 description = :description
+             WHERE id = :id'
+        );
+
+        $statement->execute([
+            'id' => $data['id'],
+            'code' => $data['code'],
+            'name' => $data['name'],
+            'max_hours' => $data['max_hours'],
+            'description' => $data['description'],
+        ]);
+    }
+
     // Create a new device type.
     public function create(array $data): int
     {
