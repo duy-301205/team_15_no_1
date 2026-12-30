@@ -42,13 +42,21 @@ Nếu đã tạo database trước No3, chạy một lần `database/migrations/
 
 ## 3. Chạy Backend (PHP)
 
-Mở terminal tại thư mục gốc dự án (`equipment-management/`) và chạy:
+Mở hai terminal tại thư mục gốc dự án. Terminal thứ nhất chạy PHP trên cổng nội bộ:
 
 ```sh
-php -S 127.0.0.1:8000 -t final-api
+php -S 127.0.0.1:8001 -t final-api
 ```
 
-Backend sẽ chạy tại: `http://127.0.0.1:8000`
+Terminal thứ hai chạy cổng HTTP cho frontend:
+
+```sh
+node tools/no9-api-ingress.cjs 8000 8001
+```
+
+Vue và các client dùng `http://127.0.0.1:8000`. Với No9, cổng HTTP đọc các phần multipart trước khi PHP gộp các tệp trùng tên. Một ảnh vẫn dùng trường `image`; tổng request tối đa 8 MiB, giới hạn một ảnh là 2 MiB. Các API khác được chuyển tiếp đến PHP.
+
+Khi triển khai, chuyển toàn bộ lưu lượng API từ reverse proxy đến cổng Node, giữ PHP upstream riêng trên loopback hoặc mạng nội bộ chỉ cổng Node truy cập được. Header `X-No9-Upload-Check` dành cho đoạn kết nối nội bộ; cổng Node xóa mọi giá trị do client gửi. Không đưa địa chỉ hoặc cổng PHP nội bộ ra ngoài. PHP CLI server trong ví dụ dùng cho môi trường phát triển.
 
 ---
 

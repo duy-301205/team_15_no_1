@@ -184,6 +184,20 @@ if (realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === realpath(__FILE__)) {
     $controller = new DeviceController(db());
     $action = $_GET['action'] ?? null;
     if ($method === 'POST' && in_array($action, ['validate', 'create'], true)) {
+        if (str_starts_with(strtolower($_SERVER['CONTENT_TYPE'] ?? ''), 'multipart/form-data')) {
+            // Set by the private upstream's HTTP ingress before PHP collapses duplicate keys.
+            match ($_SERVER['HTTP_X_NO9_UPLOAD_CHECK'] ?? '') {
+                'checked' => null,
+                'multiple' => throw new ApiException(422, 'Chỉ được chọn một ảnh thiết bị.', [
+                    'image' => 'Chỉ được chọn một ảnh thiết bị.',
+                ]),
+                'invalid' => throw new ApiException(422, 'Dữ liệu ảnh không hợp lệ.', [
+                    'image' => 'Không đọc được dữ liệu ảnh.',
+                ]),
+                'too-large' => throw new ApiException(413, 'Dung lượng yêu cầu quá lớn.'),
+                default => throw new ApiException(503, 'Cổng tiếp nhận ảnh thiết bị chưa được cấu hình.'),
+            };
+        }
         $limit = ini_parse_quantity(ini_get('post_max_size'));
         if ($limit > 0 && (int) ($_SERVER['CONTENT_LENGTH'] ?? 0) > $limit) {
             throw new ApiException(413, 'Dung lượng yêu cầu quá lớn.');
