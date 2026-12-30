@@ -50,7 +50,7 @@ const menuGroups = [
     key: 'devices',
     title: 'Thiết bị',
     items: [
-      { key: 'devices-search', label: 'Tìm kiếm' },
+      { key: 'devices-search', label: 'Tìm kiếm', to: { name: 'devices-search' } },
       { key: 'devices-create', label: 'Thêm mới', to: { name: 'devices-create' } },
     ],
   },

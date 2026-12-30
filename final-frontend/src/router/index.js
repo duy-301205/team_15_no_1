@@ -37,6 +37,12 @@ const routes = [
     meta: { requiresAuth: true, role: 'admin' },
   },
   {
+    path: '/admin/devices',
+    name: 'devices-search',
+    component: () => import('@/views/DeviceListView.vue'),
+    meta: { requiresAuth: true, role: 'admin' },
+  },
+  {
     path: '/admin/devices/create',
     name: 'devices-create',
     component: () => import('@/views/DeviceCreateView.vue'),

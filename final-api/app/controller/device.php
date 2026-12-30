@@ -22,6 +22,41 @@ class DeviceController
         $this->types = new DeviceTypeModel($db);
     }
 
+    public function index(array $query): never
+    {
+        $paging = pagination_params($query + ['per_page' => 10]);
+        if (!in_array($paging['per_page'], [10, 20], true)) {
+            throw new ApiException(422, 'Chỉ hỗ trợ 10 hoặc 20 dòng mỗi trang.');
+        }
+        $filters = [];
+        if (isset($query['device_type_id'])) {
+            $filters['device_type_id'] = positive_integer($query['device_type_id'], 'device_type_id');
+        }
+        foreach (['borrowed', 'available_flag'] as $field) {
+            if (isset($query[$field])) {
+                if (!in_array($query[$field], ['0', '1'], true)) {
+                    throw new ApiException(422, 'Bộ lọc không hợp lệ.', [$field => 'Chỉ nhận 0 hoặc 1.']);
+                }
+                $filters[$field] = (int) $query[$field];
+            }
+        }
+        json_response(true, 'Đã tải danh sách thiết bị.', $this->devices->search(search_keyword($query), $filters, $paging));
+    }
+
+    public function delete(int $id): never
+    {
+        foreach ($this->devices->deleteUnused($id) as $file) {
+            try {
+                if (!$this->devices->imageReferenced($file) && !deleteImage($file, self::IMAGE_DIRECTORY)) {
+                    error_log("Không thể dọn ảnh thiết bị $id: $file");
+                }
+            } catch (Throwable $error) {
+                error_log("Lỗi dọn ảnh thiết bị $id: " . $error->getMessage());
+            }
+        }
+        json_response(true, 'Đã xóa thiết bị.', ['id' => $id]);
+    }
+
     public function types(): never
     {
         json_response(true, 'Lấy danh sách loại thiết bị thành công.', [
@@ -179,10 +214,19 @@ class DeviceController
 
 if (realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === realpath(__FILE__)) {
     api_init();
-    $method = require_method(['GET', 'POST']);
+    $method = require_method(['GET', 'POST', 'DELETE']);
     require_admin();
     $controller = new DeviceController(db());
     $action = $_GET['action'] ?? null;
+    if ($method === 'DELETE') {
+        if ($action !== null) {
+            throw new ApiException(405, 'Phương thức không phù hợp với thao tác.');
+        }
+        $controller->delete(positive_integer($_GET['id'] ?? null, 'id'));
+    }
+    if ($method === 'GET' && $action === null) {
+        $controller->index($_GET);
+    }
     if ($method === 'POST' && in_array($action, ['validate', 'create'], true)) {
         if (str_starts_with(strtolower($_SERVER['CONTENT_TYPE'] ?? ''), 'multipart/form-data')) {
             // Set by the private upstream's HTTP ingress before PHP collapses duplicate keys.
