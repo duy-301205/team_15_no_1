@@ -47,7 +47,7 @@ class BorrowHistoryModel
             $rows->bindValue(count($params) + 1, $paging['per_page'], PDO::PARAM_INT);
             $rows->bindValue(count($params) + 2, $paging['offset'], PDO::PARAM_INT);
             $rows->execute();
-            $items = $rows->fetchAll(PDO::FETCH_ASSOC);
+            $items = $this->withImages($rows->fetchAll(PDO::FETCH_ASSOC));
             $this->db->commit();
         } catch (Throwable $error) {
             if ($this->db->inTransaction()) {
@@ -56,5 +56,35 @@ class BorrowHistoryModel
             throw $error;
         }
         return ['items' => $items, 'total' => $total, 'page' => $paging['page'], 'per_page' => $paging['per_page']];
+    }
+
+    private function withImages(array $items): array
+    {
+        if (!$items) {
+            return [];
+        }
+        $ids = array_column($items, 'id');
+        $positions = array_flip($ids);
+        foreach ($items as $index => $item) {
+            $items[$index]['borrow_images'] = [];
+            $items[$index]['return_images'] = [];
+        }
+        $placeholders = implode(',', array_fill(0, count($ids), '?'));
+        $statement = $this->db->prepare(
+            "SELECT transaction_id, type, id, file_name, sort_order
+             FROM transaction_images WHERE transaction_id IN ($placeholders)
+             ORDER BY transaction_id, type, sort_order, id"
+        );
+        $statement->execute($ids);
+        while ($image = $statement->fetch(PDO::FETCH_ASSOC)) {
+            $index = $positions[$image['transaction_id']];
+            $field = (int) $image['type'] === 1 ? 'borrow_images' : 'return_images';
+            $items[$index][$field][] = [
+                'id' => (int) $image['id'],
+                'file_name' => $image['file_name'],
+                'sort_order' => (int) $image['sort_order'],
+            ];
+        }
+        return $items;
     }
 }

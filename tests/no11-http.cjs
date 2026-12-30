@@ -111,6 +111,38 @@ async function main() {
   await check('invalid page','page=0',422);
   await check('invalid page size','per_page=5',422);
   await check('invalid filter','borrower[]=bad',422);
+  query("INSERT INTO device_images(device_id,file_name) VALUES (1,'cover-only.jpg')");
+  query("INSERT INTO transaction_images(transaction_id,type,file_name,sort_order) VALUES " +
+    "(12,1,'open-last.jpg',4),(12,1,'open-first.jpg',1),(11,2,'return-first.jpg',0)," +
+    "(10,1,'another-loan.jpg',2),(2,2,'page2.jpg',1),(2,2,'page2-second.jpg',2)");
+  const names = images => images.map(image => image.file_name);
+  await check('open loan has ordered borrow images only','device=LT',200,d=>{
+    assert.deepEqual(names(d.items[0].borrow_images),['open-first.jpg','open-last.jpg']);
+    assert.deepEqual(d.items[0].return_images,[]);
+  });
+  await check('returned loan separates phases and orders ties by id','device=MC',200,d=>{
+    const t=d.items[0];
+    assert.equal(t.id,11);
+    assert.deepEqual(t.borrow_images,[
+      {id:1,file_name:'a.png',sort_order:1},{id:2,file_name:'b.png',sort_order:1}
+    ]);
+    assert.deepEqual(names(t.return_images),['return-first.jpg','c.png']);
+  });
+  await check('same device, different loan images','device=MC',200,d=>{
+    const t=d.items.find(row=>row.id===10);
+    assert.deepEqual(names(t.borrow_images),['another-loan.jpg']);
+    assert.deepEqual(t.return_images,[]);
+  });
+  await check('no transaction photos despite device cover','device=MC',200,d=>{
+    const t=d.items.find(row=>row.id===9);
+    assert.deepEqual([t.borrow_images,t.return_images],[[],[]]);
+  });
+  await check('page with multiple photos retains count and boundaries','page=2',200,d=>{
+    assert.equal(d.total,12);
+    assert.deepEqual(d.items.map(t=>t.id),[2,1]);
+    assert.deepEqual(names(d.items[0].return_images),['page2.jpg','page2-second.jpg']);
+    assert.deepEqual(d.items[1].return_images,[]);
+  });
 }
 main().catch(e=>{console.error(e);process.exitCode=1;}).finally(async()=>{
   for (const child of children.reverse()) {
