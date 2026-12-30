@@ -7,6 +7,79 @@ class DeviceModel
     {
     }
 
+    public function search(string $q, array $filters, array $paging): array
+    {
+        $borrowed = 'EXISTS (SELECT 1 FROM transactions t WHERE t.device_id=d.id AND t.returned_date IS NULL)';
+        $conditions = [];
+        $params = [];
+        if ($q !== '') {
+            $conditions[] = '(LOCATE(?, d.code)>0 OR LOCATE(?, d.name)>0 OR LOCATE(?, d.description)>0)';
+            $params = array_fill(0, 3, $q);
+        }
+        foreach ($filters as $field => $value) {
+            $column = $field === 'borrowed' ? $borrowed : 'd.' . $field;
+            $conditions[] = "$column = ?";
+            $params[] = $value;
+        }
+        $where = $conditions ? ' WHERE ' . implode(' AND ', $conditions) : '';
+        $count = $this->db->prepare('SELECT COUNT(*) FROM devices d' . $where);
+        $count->execute($params);
+        $total = (int) $count->fetchColumn();
+        $limit = $paging['per_page'];
+        $offset = $paging['offset'];
+        $rows = $this->db->prepare(
+            "SELECT d.id,d.code,d.name,d.device_type_id,dt.name AS type_name,d.available_flag,
+                    $borrowed AS borrowed,
+                    EXISTS (SELECT 1 FROM transactions t WHERE t.device_id=d.id) AS has_history,
+                    (SELECT file_name FROM device_images i WHERE i.device_id=d.id ORDER BY sort_order,id LIMIT 1) AS image
+             FROM devices d JOIN device_types dt ON dt.id=d.device_type_id
+             $where ORDER BY d.id DESC LIMIT $limit OFFSET $offset"
+        );
+        $rows->execute($params);
+        $items = $rows->fetchAll(PDO::FETCH_ASSOC);
+        foreach ($items as &$item) {
+            foreach (['borrowed', 'has_history', 'available_flag'] as $field) {
+                $item[$field] = (bool) $item[$field];
+            }
+        }
+        return ['items' => $items, 'total' => $total, 'page' => $paging['page'], 'per_page' => $limit];
+    }
+
+    public function deleteUnused(int $id): array
+    {
+        $this->db->beginTransaction();
+        try {
+            $lock = $this->db->prepare('SELECT id FROM devices WHERE id=? FOR UPDATE');
+            $lock->execute([$id]);
+            if (!$lock->fetchColumn()) {
+                throw new ApiException(404, 'Không tìm thấy thiết bị.');
+            }
+            $history = $this->db->prepare('SELECT id FROM transactions WHERE device_id=? LIMIT 1 FOR UPDATE');
+            $history->execute([$id]);
+            if ($history->fetchColumn()) {
+                throw new ApiException(409, 'Thiết bị đã có lịch sử mượn, không thể xóa. Hãy bỏ chọn Khả dụng để ngừng cho mượn.');
+            }
+            $images = $this->db->prepare('SELECT DISTINCT file_name FROM device_images WHERE device_id=?');
+            $images->execute([$id]);
+            $files = $images->fetchAll(PDO::FETCH_COLUMN);
+            $this->db->prepare('DELETE FROM devices WHERE id=?')->execute([$id]);
+            $this->db->commit();
+            return $files;
+        } catch (Throwable $error) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            throw $error;
+        }
+    }
+
+    public function imageReferenced(string $name): bool
+    {
+        $statement = $this->db->prepare('SELECT 1 FROM device_images WHERE file_name=? LIMIT 1');
+        $statement->execute([$name]);
+        return (bool) $statement->fetchColumn();
+    }
+
     public function typeOptions(): array
     {
         return $this->db->query(
