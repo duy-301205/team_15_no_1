@@ -176,8 +176,7 @@ onBeforeUnmount(() => {
                 <td>
                   <div class="actions">
                     <button type="button" class="action edit"
-                      :disabled="busy || !router.hasRoute('classrooms-edit')"
-                      :title="router.hasRoute('classrooms-edit') ? undefined : 'Chờ tích hợp màn hình sửa No4'"
+                      :disabled="busy"
                       :aria-label="'Sửa ' + room.name"
                       @click="router.push({ name: 'classrooms-edit', params: { id: room.id } })">
                       <svg viewBox="0 0 24 24" aria-hidden="true">

@@ -31,6 +31,13 @@ const routes = [
     meta: { requiresAuth: true, role: 'admin' },
   },
   {
+    path: '/admin/classrooms/:id/edit',
+    name: 'classrooms-edit',
+    component: () => import('@/views/ClassroomEditView.vue'),
+    props: true,
+    meta: { requiresAuth: true, role: 'admin' },
+  },
+  {
     path: '/admin/classrooms/create',
     name: 'classrooms-create',
     component: () => import('@/views/ClassroomCreateView.vue'),

@@ -12,6 +12,15 @@ export default {
   create(formData) {
     return api.post(endpoint, formData, { params: { action: 'create' } })
   },
+  detail(id) {
+    return api.get(endpoint, { params: { id } })
+  },
+  validateUpdate(id, formData) {
+    return api.post(endpoint, formData, { params: { id, action: 'validate-update' } })
+  },
+  update(id, formData) {
+    return api.post(endpoint, formData, { params: { id, action: 'update' } })
+  },
   remove(id) {
     return api.del(endpoint, undefined, { params: { id } })
   },

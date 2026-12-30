@@ -55,10 +55,10 @@ class ClassroomModel
         ];
     }
 
-    public function find(int $id): ?array
+    public function find(int $id, bool $lock = false): ?array
     {
         $statement = $this->db->prepare(
-            'SELECT id, name, building, description, avatar FROM classrooms WHERE id = :id'
+            'SELECT id, name, building, description, avatar FROM classrooms WHERE id = :id' . ($lock ? ' FOR UPDATE' : '')
         );
         $statement->execute(['id' => $id]);
         $row = $statement->fetch(PDO::FETCH_ASSOC);
@@ -69,12 +69,17 @@ class ClassroomModel
         return $row;
     }
 
-    public function existsInBuilding(string $name, string $building): bool
+    public function existsInBuilding(string $name, string $building, ?int $exceptId = null): bool
     {
         $statement = $this->db->prepare(
-            'SELECT 1 FROM classrooms WHERE name = :name AND building = :building LIMIT 1'
+            'SELECT 1 FROM classrooms WHERE name = :name AND building = :building'
+            . ($exceptId === null ? '' : ' AND id <> :except_id') . ' LIMIT 1'
         );
-        $statement->execute(['name' => $name, 'building' => $building]);
+        $params = ['name' => $name, 'building' => $building];
+        if ($exceptId !== null) {
+            $params['except_id'] = $exceptId;
+        }
+        $statement->execute($params);
         return $statement->fetchColumn() !== false;
     }
 
@@ -91,6 +96,37 @@ class ClassroomModel
             'avatar' => $data['avatar'],
         ]);
         return (int) $this->db->lastInsertId();
+    }
+
+    public function update(int $id, array $room, string $expectedVersion, ?string $avatar): ?string
+    {
+        $this->db->beginTransaction();
+        try {
+            $current = $this->find($id, true);
+            if ($current === null) {
+                throw new ApiException(404, 'Không tìm thấy phòng học.');
+            }
+            if (self::version($current) !== $expectedVersion) {
+                throw new ApiException(409, 'Phòng đã được thay đổi. Hãy tải lại trước khi sửa.');
+            }
+            $statement = $this->db->prepare(
+                'UPDATE classrooms SET name = :name, building = :building, description = :description, '
+                . 'avatar = :avatar WHERE id = :id'
+            );
+            $statement->execute($room + ['avatar' => $avatar ?? $current['avatar'], 'id' => $id]);
+            $this->db->commit();
+            return $avatar === null ? null : $current['avatar'];
+        } catch (Throwable $error) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            throw $error;
+        }
+    }
+
+    public static function version(array $room): string
+    {
+        return hash('sha256', serialize($room));
     }
 
     public function hasTransactions(int $id): bool

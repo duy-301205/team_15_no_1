@@ -1,4 +1,4 @@
-# No2 và No3 · API phòng học
+# No2–No4 · API phòng học
 
 Đăng nhập bằng tài khoản Admin theo [hướng dẫn xác thực](api-auth.md). Địa chỉ local là `http://127.0.0.1:8000/app/controller/classroom.php`. Khi gọi từ Vue, dùng `credentials: 'include'` để gửi cookie phiên.
 
@@ -106,3 +106,7 @@ Gửi `DELETE ?id=12` với ID nguyên dương, không gửi body. Thành công 
 | 500 / 503 | Lỗi xử lý trên server / chức năng chưa sẵn sàng |
 
 Nếu INSERT thất bại, server dọn ảnh vừa tải lên. Nếu mất kết nối trước khi nhận phản hồi, kiểm tra lại danh sách phòng trước khi gửi lại.
+
+## No4 · Sửa phòng học
+
+GET ?id=12 trả dữ liệu phòng, tên ảnh và version. Gửi FormData với version này, name, building, description và avatar mới (tùy chọn) tới POST ?action=validate-update&id=12 để xác nhận. Bước này chỉ đọc. Gửi lại dữ liệu đã xác nhận và cùng tệp tới POST ?action=update&id=12 để lưu. Thành công trả 200 với ID. Phòng đã xóa trả 404, phiên bản đã thay đổi trả 409 và tên trùng trong tòa trả 422.
