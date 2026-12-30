@@ -37,6 +37,12 @@ const routes = [
     meta: { requiresAuth: true, role: 'admin' },
   },
   {
+    path: '/admin/transactions/history',
+    name: 'transactions-history',
+    component: () => import('@/views/BorrowHistoryView.vue'),
+    meta: { requiresAuth: true, role: 'admin' },
+  },
+  {
     path: '/admin/device-types',
     name: 'device-types-search',
     component: () => import('@/views/DeviceTypeListView.vue'),
