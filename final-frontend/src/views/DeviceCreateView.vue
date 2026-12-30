@@ -17,7 +17,8 @@ const image = ref(null)
 const preview = ref('')
 const errors = ref({})
 const message = ref('')
-const validated = ref(false)
+const confirmation = ref(null)
+const created = ref(null)
 const busy = ref(false)
 
 function handleForbidden(error) {
@@ -39,7 +40,6 @@ async function loadTypes() {
 
 function changed(field) {
   delete errors.value[field]
-  validated.value = false
   message.value = ''
 }
 
@@ -90,22 +90,54 @@ function selectImage(event) {
   preview.value = URL.createObjectURL(file)
 }
 
+function formData(values) {
+  const data = new FormData()
+  for (const field of ['device_type_id', 'code', 'name', 'description', 'available_flag']) {
+    data.append(field, values[field])
+  }
+  if (image.value) data.append('image', image.value)
+  return data
+}
+
 async function confirmInput() {
   if (busy.value || pendingSuggestion.value || !types.value.length) return
   busy.value = true
-  validated.value = false
   errors.value = {}
   message.value = ''
-  const data = new FormData()
-  for (const field of ['device_type_id', 'code', 'name', 'description']) data.append(field, form[field])
-  data.append('available_flag', form.available ? '1' : '0')
-  if (image.value) data.append('image', image.value)
   try {
-    await devices.validate(data)
-    validated.value = true
+    const result = await devices.validate(formData({ ...form, available_flag: form.available ? 1 : 0 }))
+    confirmation.value = result.data
   } catch (error) {
     handleForbidden(error)
     errors.value = error.errors || {}
+    message.value = error.message
+  } finally {
+    busy.value = false
+  }
+}
+
+function editAgain() {
+  confirmation.value = null
+  message.value = ''
+}
+
+async function registerDevice() {
+  if (busy.value || !confirmation.value || created.value) return
+  busy.value = true
+  message.value = ''
+  try {
+    const result = await devices.create(formData(confirmation.value))
+    if (result.code !== 201 || !result.data?.id) {
+      throw new Error('Chưa xác nhận được kết quả đăng ký. Hãy kiểm tra mã thiết bị.')
+    }
+    created.value = result.data
+    clearImage()
+  } catch (error) {
+    handleForbidden(error)
+    if (error.status === 422 || error.status === 413) {
+      confirmation.value = null
+      errors.value = error.errors || {}
+    }
     message.value = error.message
   } finally {
     busy.value = false
@@ -130,6 +162,29 @@ onBeforeUnmount(() => {
           <p role="status">{{ loadError || 'Chưa có loại thiết bị để đăng ký.' }}</p>
           <button type="button" class="btn btn-secondary" @click="loadTypes">Tải lại</button>
         </div>
+        <section v-else-if="created" aria-live="polite">
+          <h2>Hoàn tất</h2>
+          <p>Bạn đã đăng ký thành công thiết bị.</p>
+          <p>{{ created.code }} – {{ created.name }}</p>
+        </section>
+        <section v-else-if="confirmation" :aria-busy="busy">
+          <h2>Xác nhận thông tin thiết bị</h2>
+          <dl>
+            <dt>Loại thiết bị</dt><dd>{{ confirmation.device_type.code }} – {{ confirmation.device_type.name }}</dd>
+            <dt>Mã thiết bị</dt><dd>{{ confirmation.code }}</dd>
+            <dt>Tên thiết bị</dt><dd>{{ confirmation.name }}</dd>
+            <dt>Mô tả thêm</dt><dd>{{ confirmation.description }}</dd>
+            <dt>Khả dụng</dt><dd>{{ confirmation.available_flag ? 'Có' : 'Không' }}</dd>
+            <dt>Ảnh thiết bị</dt><dd><img :src="preview" :alt="image.name" /></dd>
+          </dl>
+          <p v-if="message" class="alert alert-error" role="alert">{{ message }}</p>
+          <footer>
+            <button type="button" class="btn btn-secondary" :disabled="busy" @click="editAgain">Sửa lại</button>
+            <button type="button" class="btn btn-primary" :disabled="busy" @click="registerDevice">
+              {{ busy ? 'Đang đăng ký…' : 'Đăng ký' }}
+            </button>
+          </footer>
+        </section>
         <form v-else novalidate @submit.prevent="confirmInput">
           <fieldset :disabled="busy">
             <div class="details">
@@ -162,12 +217,11 @@ onBeforeUnmount(() => {
             </div>
           </fieldset>
           <p v-if="message" class="alert alert-error" role="alert">{{ message }}</p>
-          <p v-if="validated" class="alert alert-info" role="status">Thông tin thiết bị hợp lệ.</p>
           <footer><button type="submit" class="btn btn-primary" :disabled="busy || pendingSuggestion">
             {{ busy ? 'Đang kiểm tra…' : 'Xác nhận' }}
           </button></footer>
         </form>
-        <RouterLink :to="{ name: 'admin-home' }">Trở về trang chủ</RouterLink>
+        <RouterLink v-if="!busy" :to="{ name: 'admin-home' }">Trở về trang chủ</RouterLink>
       </section>
     </main>
   </div>
@@ -180,6 +234,8 @@ label { font-weight: 600; margin-top: var(--space-2); }
 textarea.form-control { height: auto; resize: vertical; }
 img { width: 100%; height: 180px; object-fit: contain; background: var(--color-surface-muted); }
 small { overflow-wrap: anywhere; }
-footer { margin: var(--space-4) 0; }
+dt { font-weight: 600; margin-top: var(--space-3); }
+dd { margin: var(--space-1) 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+footer { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: var(--space-4) 0; }
 @media (max-width: 700px) { fieldset { grid-template-columns: minmax(0, 1fr); } }
 </style>

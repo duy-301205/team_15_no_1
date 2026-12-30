@@ -12,4 +12,7 @@ export default {
   validate(formData) {
     return api.post(endpoint, formData, { params: { action: 'validate' } })
   },
+  create(formData) {
+    return api.post(endpoint, formData, { params: { action: 'create' } })
+  },
 }
