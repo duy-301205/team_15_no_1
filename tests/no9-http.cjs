@@ -408,6 +408,9 @@ async function main() {
   ok(snap() === rowsBefore && JSON.stringify(files()) === JSON.stringify(filesBefore), 'rejected create leaves database and files unchanged');
   const guestResponse = await fetch(url + 'device.php?action=create', { method: 'POST', body: duplicate });
   ok(guestResponse.status === 401, 'duplicate image still requires authentication');
+  if (process.argv.includes('--no8')) {
+    await require('./no8-suite.cjs')({ query, url, check, admin, user, api, bin, port, tmp, ready });
+  }
 }
 async function waitExit(child) {
   if (child.exitCode === null && child.signalCode === null) await new Promise(resolve => child.once('exit', resolve));

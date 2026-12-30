@@ -70,3 +70,27 @@ WHERE d.code = 'LT0001';
 ```
 
 Chọn thiết bị có một dòng ảnh, khả dụng bằng 1 và `open_loans = 0`. Mở `http://127.0.0.1:8000/web/device/<file_name>` trên môi trường tương ứng để kiểm tra ảnh trước khi dùng mã ở No16/No17.
+
+## No8
+
+Từ trang chủ Admin, chọn **Thiết bị → Tìm kiếm** để mở `/admin/devices`. Cả hai API bên dưới dùng session Admin tại `/app/controller/device.php`. Phiên khách nhận 401, tài khoản User nhận 403.
+
+| Phương thức | Tham số | Phản hồi thành công |
+| --- | --- | --- |
+| GET | `q`, `device_type_id`, `available_flag`, `borrowed`, `page`, `per_page` đều tùy chọn | `data = {items, total, page, per_page}` |
+| DELETE | `id` nguyên dương | 200 với `data.id`. Trả 404 nếu thiết bị đã bị xóa, 409 nếu có bất kỳ lượt mượn nào. |
+
+Từ khóa tối đa 100 ký tự, tìm chuỗi con trong mã, tên và mô tả. Loại dùng ID nguyên dương. Hai bộ lọc trạng thái nhận 0 hoặc 1 độc lập. Bỏ trống hoặc chọn cả hai ô cùng nhóm trên UI sẽ bỏ tham số đó. API trả 422 khi giá trị không hợp lệ. Trang đầu là 1, mặc định 10 dòng, hỗ trợ 10 hoặc 20 dòng.
+
+Mỗi phần tử gồm `id, code, name, device_type_id, type_name, available_flag, borrowed, has_history, image`. Danh sách theo ID giảm dần. Ba cờ trạng thái là boolean. `image` là tên tệp thuộc `/web/device/` hoặc null. Ưu tiên ảnh có `sort_order` nhỏ nhất, rồi đến ID ảnh nhỏ nhất.
+
+**Tích hợp No10 và No17.** No10 đăng ký route `devices-edit` tại `/admin/devices/:id/edit`. No8 truyền ID và chỉ hiện thao tác trên thiết bị rảnh. No10 phải kiểm tra lại tình trạng mượn lúc lưu. Cờ khả dụng có thể tắt tại No10. No17 cần khóa cùng dòng `devices` bằng `SELECT ... FOR UPDATE` và kiểm tra lại trước khi tạo lượt mượn. No8 kiểm tra toàn bộ lịch sử trong transaction, để FK xóa các dòng ảnh, rồi mới dọn tệp riêng sau commit. Tệp còn được thiết bị khác tham chiếu được giữ lại.
+
+**Kiểm thử local.** Với Windows, XAMPP, Node 22+, Microsoft Edge và dependencies của `final-frontend`, chạy từ gốc worktree:
+
+```powershell
+node tests/no9-http.cjs --no8 --browser
+npm.cmd --prefix final-frontend run build
+```
+
+Bộ test tạo MariaDB tạm riêng và chạy lại No9 trước No8. Kịch bản tranh chấp giữ khóa qua kết nối SQL độc lập trong khi HTTP DELETE đang chờ. Demo dùng Edge headless qua menu Admin để kiểm tra tìm kiếm, thiết bị đang mượn, hủy và xác nhận xóa, giao diện 375 px và điều hướng tới No9. Nghiệm thu liên chức năng còn chờ thao tác sửa từ No10 và mượn thực tế từ No17.
