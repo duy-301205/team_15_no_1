@@ -18,12 +18,15 @@ const busy = ref(false)
 const pending = ref(null)
 const deleting = ref(false)
 const error = ref('')
+const actionError = ref('')
+const typeError = ref('')
+const missingImages = ref(new Set())
 const notice = ref('')
 let request = 0
 
-function report(e) {
+function report(e, target = error) {
   if (e.status === 403) router.replace({ path: '/login', query: { reason: 'forbidden' } })
-  else error.value = e.message
+  else target.value = e.message
 }
 async function load(target = 1) {
   const current = ++request
@@ -35,6 +38,7 @@ async function load(target = 1) {
     total.value = data.total
     if (target > pages.value) return await load(pages.value)
     rows.value = data.items
+    missingImages.value.clear()
     page.value = target
   } catch (e) {
     if (current === request) report(e)
@@ -48,11 +52,14 @@ function search() {
     if (form[field].length === 1) filters.value[field] = form[field][0]
   }
   notice.value = ''
+  actionError.value = ''
   load()
 }
 async function remove() {
   if (deleting.value || !pending.value) return
   deleting.value = true
+  actionError.value = ''
+  notice.value = ''
   const device = pending.value
   try {
     await service.remove(device.id)
@@ -60,19 +67,23 @@ async function remove() {
     await load(page.value)
   } catch (e) {
     await load(page.value)
-    report(e)
+    report(e, actionError)
   } finally {
     pending.value = null
     deleting.value = false
   }
 }
-onMounted(async () => {
-  await load()
+async function loadTypes() {
+  typeError.value = ''
   try {
     types.value = (await service.types()).data.items
   } catch (e) {
-    report(e)
+    report(e, typeError)
   }
+}
+onMounted(() => {
+  load()
+  loadTypes()
 })
 </script>
 
@@ -100,6 +111,8 @@ onMounted(async () => {
         <button class="btn btn-primary">Tìm kiếm</button>
       </form>
       <p v-if="notice" role="status">{{ notice }}</p>
+      <p v-if="typeError" role="alert">{{ typeError }} <button @click="loadTypes">Tải lại loại thiết bị</button></p>
+      <p v-if="actionError" role="alert" class="alert alert-error">{{ actionError }}</p>
       <p v-if="error" role="alert" class="alert alert-error">{{ error }}</p>
       <p v-if="busy" role="status">Đang tải thiết bị…</p>
       <template v-else-if="!error">
@@ -110,7 +123,7 @@ onMounted(async () => {
         </tr></thead><tbody>
           <tr v-for="(device, index) in rows" :key="device.id">
             <td data-label="STT">{{ (page - 1) * size + index + 1 }}</td>
-            <td data-label="Ảnh"><img v-if="device.image" :src="API_BASE_URL + '/web/device/' + encodeURIComponent(device.image)" :alt="device.name"><span v-else>Chưa có ảnh</span></td>
+            <td data-label="Ảnh"><img v-if="device.image && !missingImages.has(device.image)" :src="API_BASE_URL + '/web/device/' + encodeURIComponent(device.image)" :alt="device.name" @error="missingImages.add(device.image)"><span v-else>{{ device.image ? 'Ảnh không tải được' : 'Chưa có ảnh' }}</span></td>
             <td data-label="Mã">{{ device.code }}</td><td data-label="Tên">{{ device.name }}</td>
             <td data-label="Loại">{{ device.type_name }}</td>
             <td data-label="Khả dụng">{{ device.available_flag ? 'Khả dụng' : 'Đang hỏng' }}</td>

@@ -56,6 +56,15 @@ module.exports = async function demo({ api, tmp, url, admin, query, ready }) {
       window.search=text=>{const input=q('form input');input.value=text;input.dispatchEvent(new Event('input',{bubbles:true}));q('form').requestSubmit()}`);
     await evaluate("search('TV8000')");
     await until("q('tbody')?.innerText.includes('TV8000') && !q('tbody button')");
+    await until("q('tbody').innerText.includes('Ảnh không tải được')");
+    await evaluate("search('TV8021')");
+    await until("q('tbody')?.innerText.includes('TV8021') && !!btn('Xóa')");
+    await evaluate("btn('Xóa').click()");
+    query("INSERT INTO transactions(device_id,user_id,classroom_id,start_transaction_plan,end_transaction_plan) SELECT id,1,1,NOW(),DATE_ADD(NOW(),INTERVAL 1 DAY) FROM devices WHERE code='TV8021'");
+    await until("!!btn('Xác nhận xóa')");
+    await evaluate("btn('Xác nhận xóa').click()");
+    await until("q('[role=alert]')?.innerText.includes('lịch sử mượn') && q('tbody')?.innerText.includes('Đang mượn') && !q('tbody button')");
+    console.log('PASS UI missing image fallback and concurrent borrow while confirming delete');
     await evaluate("search('TV8022')");
     await until("q('tbody')?.innerText.includes('TV8022') && !!btn('Xóa')");
     await evaluate("btn('Xóa').click()");
