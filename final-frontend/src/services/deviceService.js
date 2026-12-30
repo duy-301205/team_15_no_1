@@ -3,6 +3,12 @@ import api from './api'
 const endpoint = '/app/controller/device.php'
 
 export default {
+  search(params) {
+    return api.get(endpoint, { params })
+  },
+  remove(id) {
+    return api.del(endpoint, undefined, { params: { id } })
+  },
   types() {
     return api.get(endpoint, { params: { action: 'types' } })
   },
