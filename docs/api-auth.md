@@ -1,6 +1,6 @@
 # No1 · Xác thực T2 của A
 
-Chạy `php -S 127.0.0.1:8000 -t final-api` từ thư mục gốc khi MariaDB trong XAMPP đang chạy. Mở Vue tại `http://127.0.0.1:5173`. Dùng cùng tên máy ở cả hai phía để trình duyệt gửi cookie phiên. Nếu dùng `localhost`, đổi cả hai URL.
+Khởi động MariaDB, PHP và cổng HTTP theo [hướng dẫn chạy backend](../README.md). Mở Vue tại `http://127.0.0.1:5173`. Dùng cùng tên máy ở cả hai phía để trình duyệt gửi cookie phiên. Nếu dùng `localhost`, đổi cả hai URL.
 
 ## API cho frontend
 
