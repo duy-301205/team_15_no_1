@@ -120,11 +120,45 @@ class DeviceModel
         )->fetchAll(PDO::FETCH_ASSOC);
     }
 
-    public function existsByCode(string $code): bool
+    public function existsByCode(string $code, ?int $exceptId = null): bool
     {
-        $statement = $this->db->prepare('SELECT 1 FROM devices WHERE code = :code');
-        $statement->execute(['code' => $code]);
+        $sql = 'SELECT 1 FROM devices WHERE code = ?';
+        $args = [$code];
+        if ($exceptId !== null) {
+            $sql .= ' AND id <> ?';
+            $args[] = $exceptId;
+        }
+        $statement = $this->db->prepare($sql);
+        $statement->execute($args);
         return $statement->fetchColumn() !== false;
+    }
+
+    public function lockForEdit(int $id): void
+    {
+        $device = $this->db->prepare('SELECT id FROM devices WHERE id=? FOR UPDATE');
+        $device->execute([$id]);
+        if (!$device->fetchColumn()) {
+            throw new ApiException(404, 'Không tìm thấy thiết bị.');
+        }
+        $loan = $this->db->prepare('SELECT id FROM transactions WHERE device_id=? AND returned_date IS NULL LIMIT 1 FOR UPDATE');
+        $loan->execute([$id]);
+        if ($loan->fetchColumn()) {
+            throw new ApiException(409, 'Thiết bị đang được mượn, không thể sửa.');
+        }
+        $image = $this->db->prepare('SELECT id FROM device_images WHERE device_id=? LIMIT 1 FOR UPDATE');
+        $image->execute([$id]);
+        if (!$image->fetchColumn()) {
+            throw new ApiException(422, 'Thiết bị cần ít nhất một ảnh.', ['image' => 'Thiết bị chưa có ảnh.']);
+        }
+    }
+
+    public function update(int $id, array $device): void
+    {
+        $statement = $this->db->prepare(
+            'UPDATE devices SET code=?, device_type_id=?, name=?, description=?, available_flag=? WHERE id=?'
+        );
+        $statement->execute([$device['code'], $device['device_type_id'], $device['name'],
+            $device['description'], $device['available_flag'], $id]);
     }
 
     public function lockTypeForRegistration(int $id): ?array
