@@ -3,6 +3,9 @@ import api from './api'
 const endpoint = '/app/controller/device.php'
 
 export default {
+  detail(id, signal) {
+    return api.get(endpoint, { params: { id }, signal })
+  },
   search(params) {
     return api.get(endpoint, { params })
   },

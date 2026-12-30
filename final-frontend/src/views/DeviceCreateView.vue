@@ -1,6 +1,7 @@
 <script setup>
 import { onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
+import DeviceFields from '@/components/DeviceFields.vue'
 import AppHeader from '@/components/AppHeader.vue'
 import devices from '@/services/deviceService'
 
@@ -187,26 +188,8 @@ onBeforeUnmount(() => {
         </section>
         <form v-else novalidate @submit.prevent="confirmInput">
           <fieldset :disabled="busy">
-            <div class="details">
-              <label for="device-type">Loại thiết bị</label>
-              <select id="device-type" v-model="form.device_type_id" class="form-control" required @change="changeType">
-                <option disabled value="">Chọn loại thiết bị</option>
-                <option v-for="type in types" :key="type.id" :value="type.id">{{ type.code }} – {{ type.name }}</option>
-              </select>
-              <small v-if="errors.device_type_id" class="form-error" role="alert">{{ errors.device_type_id }}</small>
-              <label for="device-code">Mã thiết bị</label>
-              <input id="device-code" v-model="form.code" class="form-control" required @input="editCode" />
-              <small v-if="pendingSuggestion || suggestion" role="status">{{ suggestion || 'Đang lấy mã gợi ý…' }}</small>
-              <small v-if="errors.code" class="form-error" role="alert">{{ errors.code }}</small>
-              <label for="device-name">Tên thiết bị</label>
-              <input id="device-name" v-model="form.name" class="form-control" required @input="changed('name')" />
-              <small v-if="errors.name" class="form-error" role="alert">{{ errors.name }}</small>
-              <label for="device-description">Mô tả thêm</label>
-              <textarea id="device-description" v-model="form.description" class="form-control" rows="4" required @input="changed('description')"></textarea>
-              <small v-if="errors.description" class="form-error" role="alert">{{ errors.description }}</small>
-              <label><input v-model="form.available" type="checkbox" @change="changed('available_flag')" /> Khả dụng</label>
-              <small v-if="errors.available_flag" class="form-error" role="alert">{{ errors.available_flag }}</small>
-            </div>
+            <DeviceFields :form="form" :types="types" :errors="errors" :suggestion="suggestion"
+              :pending-suggestion="pendingSuggestion" @change-type="changeType" @edit-code="editCode" @changed="changed" />
             <div class="details">
               <label for="device-image">Ảnh thiết bị</label>
               <input id="device-image" type="file" accept=".jpg,.jpeg,.png,.gif" @change="selectImage" />
@@ -231,7 +214,6 @@ onBeforeUnmount(() => {
 fieldset { border: 0; padding: 0; margin: var(--space-5) 0; display: grid; grid-template-columns: 3fr 2fr; gap: var(--space-5); min-width: 0; }
 .details { display: flex; flex-direction: column; align-items: stretch; gap: var(--space-2); min-width: 0; }
 label { font-weight: 600; margin-top: var(--space-2); }
-textarea.form-control { height: auto; resize: vertical; }
 img { width: 100%; height: 180px; object-fit: contain; background: var(--color-surface-muted); }
 small { overflow-wrap: anywhere; }
 dt { font-weight: 600; margin-top: var(--space-3); }
