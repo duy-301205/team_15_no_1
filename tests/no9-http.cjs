@@ -411,6 +411,9 @@ async function main() {
   if (process.argv.includes('--no8')) {
     await require('./no8-suite.cjs')({ query, url, check, admin, user, api, bin, port, tmp, ready });
   }
+  if (process.argv.includes('--no10')) {
+    await require('./no10-detail.cjs')({ query, check, admin, user });
+  }
 }
 async function waitExit(child) {
   if (child.exitCode === null && child.signalCode === null) await new Promise(resolve => child.once('exit', resolve));

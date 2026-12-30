@@ -45,6 +45,39 @@ class DeviceModel
         return ['items' => $items, 'total' => $total, 'page' => $paging['page'], 'per_page' => $limit];
     }
 
+    public function findDetail(int $id): ?array
+    {
+        $statement = $this->db->prepare(
+            'SELECT d.id, d.code, d.name, d.description, d.device_type_id, dt.code AS type_code,
+                    dt.name AS type_name, d.available_flag,
+                    EXISTS (SELECT 1 FROM transactions t WHERE t.device_id=d.id AND t.returned_date IS NULL) AS borrowed,
+                    i.id AS image_id, i.file_name, i.sort_order
+             FROM devices d JOIN device_types dt ON dt.id=d.device_type_id
+             LEFT JOIN device_images i ON i.device_id=d.id
+             WHERE d.id=? ORDER BY i.sort_order, i.id'
+        );
+        $statement->execute([$id]);
+        $row = $statement->fetch(PDO::FETCH_ASSOC);
+        if (!$row) {
+            return null;
+        }
+        $device = $row;
+        unset($device['image_id'], $device['file_name'], $device['sort_order']);
+        $device['available_flag'] = (bool) $row['available_flag'];
+        $device['borrowed'] = (bool) $row['borrowed'];
+        $device['images'] = [];
+        do {
+            if ($row['image_id'] !== null) {
+                $device['images'][] = [
+                    'id' => (int) $row['image_id'],
+                    'file_name' => $row['file_name'],
+                    'sort_order' => (int) $row['sort_order'],
+                ];
+            }
+        } while ($row = $statement->fetch(PDO::FETCH_ASSOC));
+        return $device;
+    }
+
     public function deleteUnused(int $id): array
     {
         $this->db->beginTransaction();

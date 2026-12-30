@@ -22,6 +22,18 @@ class DeviceController
         $this->types = new DeviceTypeModel($db);
     }
 
+    public function detail(int $id): never
+    {
+        $device = $this->devices->findDetail($id);
+        if ($device === null) {
+            throw new ApiException(404, 'Không tìm thấy thiết bị.');
+        }
+        if ($device['borrowed']) {
+            throw new ApiException(409, 'Thiết bị đang được mượn, không thể sửa.');
+        }
+        json_response(true, 'Đã tải thông tin thiết bị.', $device);
+    }
+
     public function index(array $query): never
     {
         $paging = pagination_params($query + ['per_page' => 10]);
@@ -225,6 +237,9 @@ if (realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === realpath(__FILE__)) {
         $controller->delete(positive_integer($_GET['id'] ?? null, 'id'));
     }
     if ($method === 'GET' && $action === null) {
+        if (array_key_exists('id', $_GET)) {
+            $controller->detail(positive_integer($_GET['id'], 'id'));
+        }
         $controller->index($_GET);
     }
     if ($method === 'POST' && in_array($action, ['validate', 'create'], true)) {
