@@ -127,7 +127,7 @@ Dữ liệu `users`, `transactions` · Dòng 274–303 và 1085–1313.
 
 Dữ liệu `classrooms`, `device_types`, `devices`, `device_images`, `transactions`, `transaction_images`, `users` · Dòng 456–533 và 755–1084.
 
-- [ ] **No4** Tải đúng phòng, kiểm tra như No3. Cho sửa lại tại bước xác nhận. Không chọn ảnh mới thì giữ ảnh cũ. Kiểm tra dữ liệu sau khi lưu tại No2.
+- [x] **No4** Tải đúng phòng, kiểm tra như No3. Cho sửa lại tại bước xác nhận. Không chọn ảnh mới thì giữ ảnh cũ. Kiểm tra dữ liệu sau khi lưu tại No2.
 - [ ] **No8** Tìm theo mã, tên hoặc mô tả. Lọc loại, khả dụng và tình trạng mượn riêng biệt. Hiện ảnh đại diện. Chặn sửa khi đang mượn và chặn xóa nếu có lịch sử. Cho ngừng sử dụng thiết bị rảnh bằng cách bỏ chọn Khả dụng.
 - [ ] **No9** Chọn loại từ DB. Gợi ý mã loại + số lớn nhất kế tiếp, cho sửa. Mã duy nhất dài 6 ký tự A–Z/0–9, hai ký tự đầu trùng mã loại. Tên bắt buộc tối đa 100, mô tả bắt buộc tối đa 1.000, mặc định khả dụng. Lưu một ảnh trong `web/device` và tên tệp vào `device_images`.
 - [ ] **No10** Dùng lại điều kiện No9, loại trừ bản ghi đang sửa khi xét trùng. Kiểm tra thiết bị vẫn rảnh khi lưu. Giữ ảnh nếu không thay, cho đổi ảnh, bảo đảm còn ít nhất một ảnh.

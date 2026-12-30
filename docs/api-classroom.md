@@ -109,4 +109,17 @@ Nếu INSERT thất bại, server dọn ảnh vừa tải lên. Nếu mất kế
 
 ## No4 · Sửa phòng học
 
-GET ?id=12 trả dữ liệu phòng, tên ảnh và version. Gửi FormData với version này, name, building, description và avatar mới (tùy chọn) tới POST ?action=validate-update&id=12 để xác nhận. Bước này chỉ đọc. Gửi lại dữ liệu đã xác nhận và cùng tệp tới POST ?action=update&id=12 để lưu. Thành công trả 200 với ID. Phòng đã xóa trả 404, phiên bản đã thay đổi trả 409 và tên trùng trong tòa trả 422.
+| Phương thức | Query | Kết quả |
+| --- | --- | --- |
+| GET | `?id=12` | Trả thông tin phòng, tên tệp avatar và `version`. Phòng không tồn tại trả 404. |
+| POST | `?action=validate-update&id=12` | Nhận `FormData` gồm `version`, `name`, `building`, `description` và ảnh mới nếu có. Trả dữ liệu đã chuẩn hóa để xác nhận. Bước này chỉ đọc. |
+| POST | `?action=update&id=12` | Nhận lại dữ liệu đã xác nhận và cùng tệp ảnh nếu có. Thành công trả 200 cùng ID phòng. Phiên bản cũ trả 409, tên trùng trong cùng tòa trả 422. |
+### Kiểm thử và nghiệm thu No4
+
+- Chỉ Admin được sửa phòng. API trả 401 khi chưa đăng nhập và 403 khi tài khoản không có quyền Admin.
+- Tên và mô tả bắt buộc, tối đa lần lượt 100 và 1.000 ký tự UTF-8. Tòa nhà thuộc A5, T3, T4 hoặc T5. Tên phòng duy nhất trong cùng tòa, loại trừ chính ID đang sửa.
+- Avatar mới là tùy chọn. Nếu thay ảnh, chọn JPG/JPEG/PNG/GIF hợp lệ, tối đa 2 MB. Nếu giữ ảnh, bỏ qua trường `avatar` ở cả hai lần POST.
+- Demo từ No2: chọn Sửa, đổi mô tả, xác nhận, bấm Sửa lại rồi cập nhật. Tìm lại phòng ở No2 và mở lại để kiểm tra. Lặp lại với ảnh mới và tải lại trang để kiểm tra ảnh đã lưu.
+- Kiểm tra tranh chấp: mở cùng phòng ở hai tab, xác nhận ở cả hai rồi lưu lần lượt. Tab đầu cập nhật thành công. Tab còn lại nhận HTTP 409. Mở lại phòng để đối chiếu dữ liệu của tab đầu.
+- DB cũ cần có `UNIQUE (name, building)`. Kiểm tra bằng `SHOW INDEX FROM classrooms`. Nếu thiếu khóa, dùng [migration No3](../database/migrations/no3_unique_classroom.sql).
+- Kết quả tại commit `94b2be5`: 25/25 kiểm tra tích hợp HTTP/PHP/MariaDB đạt, PHP syntax 14/14 đạt, frontend build thành công. Đã demo trên desktop và ở chiều rộng 375 px. Đã xác minh khóa `uq_classrooms_name_building` trên DB local.
