@@ -55,7 +55,7 @@ class ClassroomController
         json_response(true, $message, $result);
     }
 
-    private function validateInput(array $input, ?array $avatar): array
+    private function validateInput(array $input, ?array $avatar, ?int $id = null): array
     {
         $errors = [];
         $room = [];
@@ -79,12 +79,14 @@ class ClassroomController
         $room['building'] = $input['building'] ?? '';
         if (!in_array($room['building'], ['A5', 'T3', 'T4', 'T5'], true)) {
             $errors['building'] = 'Hãy chọn tòa nhà.';
-        } elseif (!isset($errors['name']) && $this->model->existsInBuilding($room['name'], $room['building'])) {
+        } elseif (!isset($errors['name']) && $this->model->existsInBuilding($room['name'], $room['building'], $id)) {
             $errors['name'] = self::DUPLICATE_NAME;
         }
 
         if (($avatar['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) {
-            $errors['avatar'] = 'Hãy chọn avatar.';
+            if ($id === null) {
+                $errors['avatar'] = 'Hãy chọn avatar.';
+            }
         } else {
             $helper = __DIR__ . '/../common/image_upload.php';
             if (!is_file($helper)) {
@@ -130,6 +132,63 @@ class ClassroomController
         json_response(true, 'Bạn đã đăng ký thành công phòng học.', ['id' => $id], 201);
     }
 
+    private function cleanupAvatar(int $id, string $avatar): void
+    {
+        // Cleanup is best-effort once the database deletion has succeeded.
+        if ($avatar !== '') {
+            try {
+                if (!$this->model->isAvatarInUse($avatar)) {
+                    require_once __DIR__ . '/../common/image_upload.php';
+                    if (!deleteImage($avatar, self::AVATAR_DIRECTORY)) {
+                        error_log("Failed to remove avatar for classroom $id");
+                    }
+                }
+            } catch (Throwable $error) {
+                error_log("Avatar cleanup failed for classroom $id: " . $error->getMessage());
+            }
+        }
+    }
+
+    private function room(int $id): array
+    {
+        return $this->model->find($id) ?? throw new ApiException(404, 'Không tìm thấy phòng học.');
+    }
+
+    public function detail(int $id): never
+    {
+        $current = $this->room($id);
+        json_response(true, 'Tải phòng học thành công.', $current + ['version' => ClassroomModel::version($current)]);
+    }
+
+    public function edit(int $id, array $input, ?array $avatar, bool $save): never
+    {
+        $version = ClassroomModel::version($this->room($id));
+        if (isset($input['version']) && $input['version'] !== $version) {
+            throw new ApiException(409, 'Phòng đã được thay đổi. Hãy tải lại trước khi sửa.');
+        }
+        $room = $this->validateInput($input, $avatar, $id);
+        if (!$save) {
+            json_response(true, 'Thông tin phòng học hợp lệ.', $room + ['version' => $version]);
+        }
+        $newAvatar = ($avatar['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE
+            ? null : saveValidatedImage($avatar, self::AVATAR_DIRECTORY);
+        try {
+            $oldAvatar = $this->model->update($id, $room, $version, $newAvatar);
+        } catch (Throwable $error) {
+            if ($newAvatar !== null && !deleteImage($newAvatar, self::AVATAR_DIRECTORY)) {
+                error_log("Failed to remove new avatar after classroom update failure: $id");
+            }
+            if ($error instanceof PDOException && ($error->errorInfo[1] ?? null) === 1062) {
+                throw new ApiException(422, 'Vui lòng kiểm tra thông tin phòng học.', ['name' => self::DUPLICATE_NAME]);
+            }
+            throw $error;
+        }
+        if ($oldAvatar !== null) {
+            $this->cleanupAvatar($id, $oldAvatar);
+        }
+        json_response(true, 'Bạn đã cập nhật thành công phòng học.', ['id' => $id]);
+    }
+
     public function destroy(int $id): never
     {
         $avatar = $this->model->find($id)['avatar'] ?? '';
@@ -153,20 +212,7 @@ class ClassroomController
             throw new ApiException(409, 'Không thể xóa phòng học. Vui lòng tải lại danh sách.');
         }
 
-        // Cleanup is best-effort once the database deletion has succeeded.
-        if ($avatar !== '') {
-            try {
-                if (!$this->model->isAvatarInUse($avatar)) {
-                    require_once __DIR__ . '/../common/image_upload.php';
-                    if (!deleteImage($avatar, self::AVATAR_DIRECTORY)) {
-                        error_log("Failed to remove avatar for classroom $id");
-                    }
-                }
-            } catch (Throwable $error) {
-                error_log("Avatar cleanup failed for classroom $id: " . $error->getMessage());
-            }
-        }
-
+        $this->cleanupAvatar($id, $avatar);
         json_response(true, 'Xóa phòng học thành công.');
     }
 }
@@ -192,6 +238,9 @@ if (realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === realpath(__FILE__)) {
 
         $avatar = $_FILES['avatar'] ?? null;
         match ($_GET['action'] ?? null) {
+            'validate-update', 'update' => $controller->edit(
+                positive_integer($_GET['id'] ?? null, 'id'), $_POST, $avatar, $_GET['action'] === 'update'
+            ),
             'validate' => $controller->validate($_POST, $avatar),
             'create' => $controller->store($_POST, $avatar),
             default => throw new ApiException(400, 'Thao tác đăng ký không hợp lệ.'),
@@ -205,6 +254,9 @@ if (realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === realpath(__FILE__)) {
             throw new ApiException(422, $message, ['id' => $message]);
         }
         $controller->destroy($id);
+    }
+    if (array_key_exists('id', $_GET)) {
+        $controller->detail(positive_integer($_GET['id'], 'id'));
     }
     $controller->index($_GET);
 }

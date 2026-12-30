@@ -1,9 +1,16 @@
 <script setup>
-import { computed, nextTick, onBeforeUnmount, reactive, ref } from 'vue'
+import { computed, nextTick, onMounted, onBeforeUnmount, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import classrooms from '@/services/classroomService'
 import AppHeader from '@/components/AppHeader.vue'
 
+import { API_BASE_URL } from '@/services/api'
+
+const props = defineProps({ editId: String })
+const loaded = ref(!props.editId)
+const unavailable = ref(false)
+const version = ref('')
+const currentAvatar = ref('')
 const room = reactive({ name: '', building: '', description: '' })
 const buildings = ['A5', 'T3', 'T4', 'T5']
 const steps = ['Nhập thông tin', 'Xác nhận', 'Hoàn tất']
@@ -27,6 +34,21 @@ const currentStep = computed(() => {
   return confirmation.value ? 1 : 0
 })
 
+onMounted(async () => {
+  if (!props.editId) return
+  try {
+    const { data } = await classrooms.detail(props.editId)
+    for (const key of Object.keys(room)) room[key] = data[key]
+    currentAvatar.value = data.avatar ? API_BASE_URL + '/web/avatar/' + encodeURIComponent(data.avatar) : ''
+    version.value = data.version
+    loaded.value = true
+  } catch (error) {
+    if (error.status === 403) await router.replace({ path: '/login', query: { reason: 'forbidden' } })
+    unavailable.value = true
+    message.value = error.message
+  }
+})
+
 async function editRoom() {
   message.value = ''
   confirmation.value = null
@@ -45,7 +67,7 @@ function clearError(field) {
 }
 
 async function submitRoom(action) {
-  if (busy.value || completed.value) return
+  if (busy.value || completed.value || (props.editId && imageError.value)) return
   const creating = action === 'create'
   if (creating && !confirmation.value) return
   busy.value = true
@@ -53,24 +75,28 @@ async function submitRoom(action) {
   errors.value = {}
   const data = new FormData()
   for (const [key, value] of Object.entries(creating ? confirmation.value : room)) data.append(key, value.trim())
+  if (props.editId) data.set('version', version.value)
   if (avatar.value) data.append('avatar', avatar.value)
 
   try {
     if (creating) {
-      const result = await classrooms.create(data)
-      if (result.code !== 201 || !result.data?.id) {
-        throw new Error('Chưa xác nhận được kết quả đăng ký. Hãy kiểm tra danh sách phòng học.')
+      const result = props.editId ? await classrooms.update(props.editId, data) : await classrooms.create(data)
+      if (result.code !== (props.editId ? 200 : 201) || !result.data?.id) {
+        throw new Error('Chưa xác nhận được kết quả lưu. Hãy kiểm tra danh sách phòng học.')
       }
       completed.value = true
       clearImage()
     } else {
-      const result = await classrooms.validate(data)
-      if (imageError.value || !avatar.value) return
+      const result = props.editId ? await classrooms.validateUpdate(props.editId, data) : await classrooms.validate(data)
+      if (imageError.value || (!props.editId && !avatar.value)) return
       confirmation.value = result.data
     }
   } catch (error) {
     if (error.status === 403) {
       await router.replace({ path: '/login', query: { reason: 'forbidden' } })
+    } else if (props.editId && [404, 409].includes(error.status)) {
+      unavailable.value = true
+      message.value = error.message
     } else if (error.status === 422 && Object.keys(error.errors || {}).length) {
       confirmation.value = null
       errors.value = error.errors
@@ -131,25 +157,31 @@ onBeforeUnmount(clearImage)
         <span aria-hidden="true">/</span>
         <RouterLink :to="{ name: 'classrooms-search' }">Phòng học</RouterLink>
         <span aria-hidden="true">/</span>
-        <strong aria-current="page">Đăng ký</strong>
+        <strong aria-current="page">{{ editId ? 'Sửa' : 'Đăng ký' }}</strong>
       </nav>
 
       <section class="card" aria-labelledby="create-title">
-        <h1 id="create-title">Đăng ký phòng học</h1>
-        <ol class="steps" aria-label="Tiến trình đăng ký">
+        <h1 id="create-title">{{ editId ? 'Sửa phòng học' : 'Đăng ký phòng học' }}</h1>
+        <ol class="steps" aria-label="Tiến trình">
           <li v-for="(label, index) in steps" :key="label"
             :class="{ done: completed || index < currentStep }" :aria-current="index === currentStep ? 'step' : undefined">
             <span aria-hidden="true">{{ completed || index < currentStep ? '✓' : index + 1 }}</span>{{ label }}
           </li>
         </ol>
 
-        <section v-if="completed" class="success" aria-labelledby="success-title">
+        <div v-if="unavailable">
+          <p class="alert alert-error" role="alert">{{ message }}</p>
+          <RouterLink :to="{ name: 'classrooms-search' }">Trở về danh sách phòng học</RouterLink>
+        </div>
+        <p v-else-if="!loaded" role="status">Đang tải phòng học…</p>
+        <section v-else-if="completed" class="success" aria-labelledby="success-title">
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="m5 12 4 4L19 6" />
           </svg>
-          <h2 id="success-title" ref="successTitle" tabindex="-1">Bạn đã đăng ký thành công phòng học.</h2>
+          <h2 id="success-title" ref="successTitle" tabindex="-1">{{ editId ? 'Bạn đã cập nhật thành công phòng học.' : 'Bạn đã đăng ký thành công phòng học.' }}</h2>
           <p>{{ confirmation.name }} · Tòa {{ confirmation.building }}</p>
-          <RouterLink class="btn btn-primary" :to="{ name: 'admin-home' }">Trở về trang chủ</RouterLink>
+          <RouterLink v-if="editId" class="btn btn-primary" :to="{ name: 'classrooms-search' }">Trở về danh sách phòng học</RouterLink>
+          <RouterLink v-else class="btn btn-primary" :to="{ name: 'admin-home' }">Trở về trang chủ</RouterLink>
         </section>
 
         <section v-else-if="confirmation" class="confirmation" :aria-busy="busy" aria-labelledby="confirmation-title">
@@ -172,14 +204,14 @@ onBeforeUnmount(clearImage)
             </dl>
             <figure>
               <figcaption>Ảnh đại diện</figcaption>
-              <img :src="previewUrl" class="preview" :alt="'Ảnh phòng học ' + confirmation.name" />
+              <img :src="previewUrl || currentAvatar" class="preview" :alt="'Ảnh phòng học ' + confirmation.name" />
               <small class="file-name">{{ avatar?.name }}</small>
             </figure>
           </div>
           <footer>
             <button type="button" class="btn btn-secondary" :disabled="busy" @click="editRoom">Sửa lại</button>
             <button type="button" class="btn btn-primary" :disabled="busy" @click="submitRoom('create')">
-              {{ busy ? 'Đang đăng ký…' : 'Đăng ký' }}
+              {{ busy ? 'Đang lưu…' : (editId ? 'Cập nhật' : 'Đăng ký') }}
             </button>
           </footer>
         </section>
@@ -216,11 +248,11 @@ onBeforeUnmount(clearImage)
             </div>
 
             <div>
-              <div class="form-label" id="avatar-label">Ảnh đại diện <span>*</span></div>
+              <div class="form-label" id="avatar-label">Ảnh đại diện <span v-if="!editId">*</span></div>
               <div class="image-area" :class="{ 'is-invalid': avatarError }" role="group" aria-labelledby="avatar-label">
                 <input id="avatar" ref="avatarInput" type="file" hidden :disabled="busy"
                   accept=".jpg,.jpeg,.png,.gif" @change="selectImage" />
-                <img v-if="previewUrl" :key="previewUrl" :src="previewUrl" class="preview"
+                <img v-if="previewUrl || currentAvatar" :key="previewUrl" :src="previewUrl || currentAvatar" class="preview"
                   alt="Ảnh phòng học đã chọn" @error="handlePreviewError" />
                 <svg v-else width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                   stroke-width="1.5" stroke-linejoin="round" aria-hidden="true">
@@ -236,7 +268,7 @@ onBeforeUnmount(clearImage)
                     @click="avatarInput.click()">
                     {{ avatar ? 'Đổi ảnh' : 'Chọn ảnh' }}
                   </button>
-                  <button v-if="avatar" class="btn btn-secondary remove-image" type="button" :disabled="busy"
+                  <button v-if="avatar || (editId && imageError)" class="btn btn-secondary remove-image" type="button" :disabled="busy"
                     @click="clearImage">Bỏ ảnh</button>
                 </div>
                 <small>JPG, JPEG, PNG hoặc GIF · Tối đa 2 MB</small>
