@@ -7,14 +7,18 @@ const maxBytes = 8 * 1024 * 1024;
 async function readMultipart(request, headers) {
   const chunks = [];
   let size = 0;
-  for await (const chunk of request.iterator({ destroyOnReturn: false })) {
+  for await (const chunk of request) {
     size += chunk.length;
     if (size > maxBytes) {
-      request.resume();
-      headers[uploadHeader] = 'too-large';
-      return Buffer.alloc(0);
+      // Discard remaining bytes before forwarding the rejection to PHP.
+      chunks.length = 0;
+      continue;
     }
     chunks.push(chunk);
+  }
+  if (size > maxBytes) {
+    headers[uploadHeader] = 'too-large';
+    return Buffer.alloc(0);
   }
 
   let form;

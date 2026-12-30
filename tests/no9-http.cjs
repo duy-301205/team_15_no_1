@@ -209,6 +209,38 @@ async function main() {
   await post('second file', {}, 422, 'image', admin, undefined, png, 'another');
   await post('file array', {}, 422, 'image', admin, undefined, null, 'image[]');
   await post('request too large', {}, 413, null, admin, undefined, new Blob([Buffer.alloc(9 * 1024 * 1024)]));
+  // Leave the last multipart bytes in flight after the limit is crossed.
+  // A PHP response on a closing connection must not cut off the upload.
+  const boundary = 'no9-size-regression';
+  const prefix = Buffer.from('--' + boundary + '\r\nContent-Disposition: form-data; name="image"; filename="test.png"\r\n\r\n');
+  const payload = Buffer.alloc(8 * 1024 * 1024 + 1);
+  const ending = Buffer.from('\r\n--' + boundary + '--\r\n');
+  for (const chunked of [false, true]) {
+    const observed = [];
+    const observe = (req, res) => res.on('finish', () => observed.push([req.complete, res.statusCode]));
+    gateways[0].on('request', observe);
+    try {
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const headers = { Cookie: admin, 'Content-Type': 'multipart/form-data; boundary=' + boundary };
+        if (!chunked) headers['Content-Length'] = String(prefix.length + payload.length + ending.length);
+        async function* upload() {
+          yield prefix;
+          yield payload;
+          await delay(150);
+          yield ending;
+        }
+        const response = await fetch(url + 'device.php?action=validate', {
+          method: 'POST', headers, body: upload(), duplex: 'half',
+        });
+        assert.equal(response.status, 413);
+        assert.equal((await response.json()).code, 413);
+      }
+      assert.deepEqual(observed, [[true, 413], [true, 413], [true, 413]]);
+      console.log('PASS', ++count, 'complete upload and JSON 413 x3, chunked=' + chunked);
+    } finally {
+      gateways[0].off('request', observe);
+    }
+  }
   assert.deepEqual(files(), initialFiles);
   assert.equal(snap(), before);
   console.log('PASS', ++count, 'validation success and failures leave database and device directory unchanged');
