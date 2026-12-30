@@ -80,6 +80,9 @@ module.exports = async function demo({ api, tmp, url, admin, query, ready }) {
     assert.equal(query("SELECT COUNT(*) FROM devices WHERE code='TV8022'"),'0');
     await evaluate("q('a[href=\"/admin/devices/create\"]').click()");
     await until("!!document.querySelector('#device-type')");
+    if (process.argv.includes('--no10')) {
+      await require('./no10-browser.cjs')({ evaluate, until, cdp, origin, query, name, value });
+    }
     console.log('PASS UI Admin menu, desktop search, borrowed actions, cancel, 375px, confirm, refresh and No9');
   } finally {
     if (ws) ws.close();

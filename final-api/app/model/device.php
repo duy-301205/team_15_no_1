@@ -45,6 +45,39 @@ class DeviceModel
         return ['items' => $items, 'total' => $total, 'page' => $paging['page'], 'per_page' => $limit];
     }
 
+    public function findDetail(int $id): ?array
+    {
+        $statement = $this->db->prepare(
+            'SELECT d.id, d.code, d.name, d.description, d.device_type_id, dt.code AS type_code,
+                    dt.name AS type_name, d.available_flag,
+                    EXISTS (SELECT 1 FROM transactions t WHERE t.device_id=d.id AND t.returned_date IS NULL) AS borrowed,
+                    i.id AS image_id, i.file_name, i.sort_order
+             FROM devices d JOIN device_types dt ON dt.id=d.device_type_id
+             LEFT JOIN device_images i ON i.device_id=d.id
+             WHERE d.id=? ORDER BY i.sort_order, i.id'
+        );
+        $statement->execute([$id]);
+        $row = $statement->fetch(PDO::FETCH_ASSOC);
+        if (!$row) {
+            return null;
+        }
+        $device = $row;
+        unset($device['image_id'], $device['file_name'], $device['sort_order']);
+        $device['available_flag'] = (bool) $row['available_flag'];
+        $device['borrowed'] = (bool) $row['borrowed'];
+        $device['images'] = [];
+        do {
+            if ($row['image_id'] !== null) {
+                $device['images'][] = [
+                    'id' => (int) $row['image_id'],
+                    'file_name' => $row['file_name'],
+                    'sort_order' => (int) $row['sort_order'],
+                ];
+            }
+        } while ($row = $statement->fetch(PDO::FETCH_ASSOC));
+        return $device;
+    }
+
     public function deleteUnused(int $id): array
     {
         $this->db->beginTransaction();
@@ -87,11 +120,49 @@ class DeviceModel
         )->fetchAll(PDO::FETCH_ASSOC);
     }
 
-    public function existsByCode(string $code): bool
+    public function existsByCode(string $code, ?int $exceptId = null): bool
     {
-        $statement = $this->db->prepare('SELECT 1 FROM devices WHERE code = :code');
-        $statement->execute(['code' => $code]);
+        $sql = 'SELECT 1 FROM devices WHERE code = ?';
+        $args = [$code];
+        if ($exceptId !== null) {
+            $sql .= ' AND id <> ?';
+            $args[] = $exceptId;
+        }
+        $statement = $this->db->prepare($sql);
+        $statement->execute($args);
         return $statement->fetchColumn() !== false;
+    }
+
+    public function lockForEdit(int $id): ?array
+    {
+        $device = $this->db->prepare('SELECT id FROM devices WHERE id=? FOR UPDATE');
+        $device->execute([$id]);
+        if (!$device->fetchColumn()) {
+            throw new ApiException(404, 'Không tìm thấy thiết bị.');
+        }
+        $loan = $this->db->prepare('SELECT id FROM transactions WHERE device_id=? AND returned_date IS NULL LIMIT 1 FOR UPDATE');
+        $loan->execute([$id]);
+        if ($loan->fetchColumn()) {
+            throw new ApiException(409, 'Thiết bị đang được mượn, không thể sửa.');
+        }
+        $image = $this->db->prepare('SELECT id, file_name FROM device_images WHERE device_id=? ORDER BY sort_order, id LIMIT 1 FOR UPDATE');
+        $image->execute([$id]);
+        return $image->fetch(PDO::FETCH_ASSOC) ?: null;
+    }
+
+    public function replaceImage(int $imageId, string $name): void
+    {
+        $statement = $this->db->prepare('UPDATE device_images SET file_name=? WHERE id=?');
+        $statement->execute([$name, $imageId]);
+    }
+
+    public function update(int $id, array $device): void
+    {
+        $statement = $this->db->prepare(
+            'UPDATE devices SET code=?, device_type_id=?, name=?, description=?, available_flag=? WHERE id=?'
+        );
+        $statement->execute([$device['code'], $device['device_type_id'], $device['name'],
+            $device['description'], $device['available_flag'], $id]);
     }
 
     public function lockTypeForRegistration(int $id): ?array

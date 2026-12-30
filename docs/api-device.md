@@ -93,4 +93,28 @@ node tests/no9-http.cjs --no8 --browser
 npm.cmd --prefix final-frontend run build
 ```
 
-Bộ test tạo MariaDB tạm riêng và chạy lại No9 trước No8. Kịch bản tranh chấp giữ khóa qua kết nối SQL độc lập trong khi HTTP DELETE đang chờ. Demo dùng Edge headless qua menu Admin để kiểm tra tìm kiếm, thiết bị đang mượn, hủy và xác nhận xóa, giao diện 375 px và điều hướng tới No9. Nghiệm thu liên chức năng còn chờ thao tác sửa từ No10 và mượn thực tế từ No17.
+Bộ test tạo MariaDB tạm riêng và chạy lại No9 trước No8. Kịch bản tranh chấp giữ khóa qua kết nối SQL độc lập trong khi HTTP DELETE đang chờ. Demo dùng Edge headless qua menu Admin để kiểm tra tìm kiếm, thiết bị đang mượn, hủy và xác nhận xóa, giao diện 375 px và điều hướng tới No9. Luồng sửa từ No8 được kiểm tra ở No10 bên dưới.
+
+## No10
+
+Admin chọn **Sửa** trên thiết bị rảnh ở No8 để mở `/admin/devices/:id/edit`. Các request dùng session Admin và endpoint `/app/controller/device.php`, với `id` là số nguyên dương.
+
+| Request | Phản hồi 200 |
+| --- | --- |
+| `GET ?id=12` | Thông tin thiết bị gồm mã, tên, mô tả, loại, cờ khả dụng, trạng thái mượn và mảng `images`. Mỗi ảnh có `id`, `file_name`, `sort_order`. |
+| `POST ?action=validate-update&id=12` | Trả các trường đã chuẩn hóa, loại thiết bị và danh sách ảnh hiện tại để hiển thị xác nhận. Bước này chỉ đọc. |
+| `POST ?action=update&id=12` | Kiểm tra lại dữ liệu, lưu trong transaction và trả `data.id`. Giữ nguyên toàn bộ dữ liệu cũng thành công. |
+
+Ở cả hai bước POST, gửi `FormData` với `code`, `device_type_id`, `name`, `description` và `available_flag` (0 hoặc 1). Áp dụng quy tắc mã, tiền tố và độ dài của No9. Khi xét mã duy nhất, bỏ qua chính ID đang sửa.
+
+Bỏ qua trường `image` để giữ ảnh. Để thay ảnh đại diện, gửi một tệp JPG/JPEG/PNG/GIF hợp lệ, tối đa 2 MiB, ở cả hai lần POST qua cổng API. Nếu có nhiều ảnh, chỉ thay ảnh đầu theo `sort_order, id`; các ảnh còn lại giữ nguyên. Thiết bị chưa có ảnh cần một ảnh hợp lệ. Sau commit, chỉ dọn tệp cũ khi hết tham chiếu.
+
+API trả 401 khi hết phiên, 403 khi sai quyền, 404 khi thiết bị không tồn tại và 422 cho dữ liệu hoặc tệp không hợp lệ. Request vượt giới hạn toàn bộ body trả 413. Khi lưu, server khóa dòng thiết bị và kiểm tra lại lượt mượn chưa trả. Nếu thiết bị vừa được mượn, API trả 409 và giữ dữ liệu cũ.
+
+**Demo và kiểm thử.** Từ No8, chọn Sửa, bỏ Khả dụng, xác nhận, bấm Sửa lại để kiểm tra dữ liệu và tệp đã chọn, rồi cập nhật. Từ màn hình Hoàn tất, trở về No8 và tìm lại mã để kiểm tra trạng thái Đang hỏng. Chạy regression HTTP và demo Edge trên DB cô lập bằng lệnh sau:
+
+```powershell
+node tests/no9-http.cjs --no8 --no10 --browser
+```
+
+Ca tranh chấp dùng một kết nối SQL riêng tạo lượt mượn. Nghiệm thu trên ứng dụng User còn hai việc: kiểm tra thiết bị hỏng biến mất khỏi No16 và thử cập nhật đồng thời với lượt mượn tạo qua No17.

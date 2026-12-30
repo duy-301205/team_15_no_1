@@ -22,6 +22,23 @@ class DeviceController
         $this->types = new DeviceTypeModel($db);
     }
 
+    public function detail(int $id): never
+    {
+        json_response(true, 'Đã tải thông tin thiết bị.', $this->editableDevice($id));
+    }
+
+    private function editableDevice(int $id): array
+    {
+        $device = $this->devices->findDetail($id);
+        if ($device === null) {
+            throw new ApiException(404, 'Không tìm thấy thiết bị.');
+        }
+        if ($device['borrowed']) {
+            throw new ApiException(409, 'Thiết bị đang được mượn, không thể sửa.');
+        }
+        return $device;
+    }
+
     public function index(array $query): never
     {
         $paging = pagination_params($query + ['per_page' => 10]);
@@ -46,15 +63,20 @@ class DeviceController
     public function delete(int $id): never
     {
         foreach ($this->devices->deleteUnused($id) as $file) {
-            try {
-                if (!$this->devices->imageReferenced($file) && !deleteImage($file, self::IMAGE_DIRECTORY)) {
-                    error_log("Không thể dọn ảnh thiết bị $id: $file");
-                }
-            } catch (Throwable $error) {
-                error_log("Lỗi dọn ảnh thiết bị $id: " . $error->getMessage());
-            }
+            $this->cleanUnusedImage($id, $file);
         }
         json_response(true, 'Đã xóa thiết bị.', ['id' => $id]);
+    }
+
+    private function cleanUnusedImage(int $id, string $file): void
+    {
+        try {
+            if (!$this->devices->imageReferenced($file) && !deleteImage($file, self::IMAGE_DIRECTORY)) {
+                error_log("Không thể dọn ảnh thiết bị $id: $file");
+            }
+        } catch (Throwable $error) {
+            error_log("Lỗi dọn ảnh thiết bị $id: " . $error->getMessage());
+        }
     }
 
     public function types(): never
@@ -132,13 +154,68 @@ class DeviceController
         ], 201);
     }
 
-    private function validateInput(array $input, array $files): array
+    public function validateUpdate(int $id, array $input, array $files): never
+    {
+        $current = $this->editableDevice($id);
+        $device = $this->validateInput($input, $files, $id, imageRequired: !$current['images']);
+        json_response(true, 'Thông tin thiết bị hợp lệ.', $device + ['id' => $id, 'images' => $current['images']]);
+    }
+
+    public function update(int $id, array $input, array $files): never
+    {
+        $newFile = null;
+        $committing = false;
+        $this->db->beginTransaction();
+        try {
+            $cover = $this->devices->lockForEdit($id);
+            $device = $this->validateInput($input, $files, $id, true, $cover === null);
+            $this->devices->update($id, $device);
+            if (($files['image']['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_OK) {
+                $newFile = saveValidatedImage($files['image'], self::IMAGE_DIRECTORY);
+                if ($cover === null) {
+                    $this->devices->addImage($id, $newFile);
+                } else {
+                    $this->devices->replaceImage((int) $cover['id'], $newFile);
+                }
+            }
+            $committing = true;
+            $this->db->commit();
+        } catch (Throwable $error) {
+            try {
+                $rolledBack = $this->db->inTransaction() && $this->db->rollBack();
+            } catch (Throwable $rollbackError) {
+                $rolledBack = false;
+                error_log("Lỗi rollback thiết bị $id: " . $rollbackError->getMessage());
+            }
+            if ($newFile !== null && $rolledBack) {
+                $this->cleanUnusedImage($id, $newFile);
+            } elseif ($newFile !== null) {
+                error_log("Cần đối chiếu ảnh thiết bị $id: $newFile");
+            }
+            if ($committing && !$rolledBack) {
+                throw new ApiException(503, 'Chưa xác nhận được kết quả lưu. Hãy tải lại thiết bị.');
+            }
+            if ($error instanceof PDOException && ($error->errorInfo[1] ?? null) === 1062) {
+                throw new ApiException(422, 'Vui lòng kiểm tra mã thiết bị.', ['code' => 'Mã thiết bị đã tồn tại.']);
+            }
+            if ($error instanceof PDOException && in_array($error->errorInfo[1] ?? null, [1205, 1213], true)) {
+                throw new ApiException(409, 'Có thao tác đồng thời. Hãy tải lại thiết bị trước khi thử lại.');
+            }
+            throw $error;
+        }
+        if ($newFile !== null && $cover !== null) {
+            $this->cleanUnusedImage($id, $cover['file_name']);
+        }
+        json_response(true, 'Đã cập nhật thông tin thiết bị.', ['id' => $id]);
+    }
+
+    private function validateInput(array $input, array $files, ?int $editingId = null, bool $lockType = false, bool $imageRequired = true): array
     {
         $errors = [];
         $id = filter_var($input['device_type_id'] ?? null, FILTER_VALIDATE_INT, [
             'options' => ['min_range' => 1],
         ]);
-        $type = $id === false ? null : $this->types->find($id);
+        $type = $id === false ? null : ($lockType ? $this->devices->lockTypeForRegistration($id) : $this->types->find($id));
         if ($type === null) {
             $errors['device_type_id'] = empty($input['device_type_id'])
                 ? 'Hãy chọn loại thiết bị.' : 'Loại thiết bị không hợp lệ.';
@@ -153,7 +230,7 @@ class DeviceController
             $errors['code'] = 'Mã thiết bị chỉ gồm chữ in hoa và số.';
         } elseif ($type !== null && !str_starts_with($code, $type['code'])) {
             $errors['code'] = 'Mã thiết bị phải bắt đầu bằng mã loại ' . $type['code'] . '.';
-        } elseif ($this->devices->existsByCode($code)) {
+        } elseif ($this->devices->existsByCode($code, $editingId)) {
             $errors['code'] = 'Mã thiết bị đã tồn tại.';
         }
 
@@ -173,14 +250,14 @@ class DeviceController
             $device[$key] = $value;
         }
 
-        $flag = $input['available_flag'] ?? '1';
+        $flag = $input['available_flag'] ?? ($editingId === null ? '1' : null);
         if (!in_array($flag, ['0', '1'], true)) {
             $errors['available_flag'] = 'Khả dụng chỉ nhận giá trị 0 hoặc 1.';
         }
         if (array_diff_key($files, ['image' => true]) || is_array($files['image']['error'] ?? null)) {
             $errors['image'] = 'Chỉ được chọn một ảnh thiết bị.';
         } else {
-            $error = validateImage($files['image'] ?? null, IMAGE_MAX_BYTES, true, 'Ảnh thiết bị');
+            $error = validateImage($files['image'] ?? null, IMAGE_MAX_BYTES, $imageRequired, 'Ảnh thiết bị');
             if ($error !== null) {
                 $errors['image'] = $error;
             }
@@ -225,9 +302,13 @@ if (realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === realpath(__FILE__)) {
         $controller->delete(positive_integer($_GET['id'] ?? null, 'id'));
     }
     if ($method === 'GET' && $action === null) {
+        if (array_key_exists('id', $_GET)) {
+            $controller->detail(positive_integer($_GET['id'], 'id'));
+        }
         $controller->index($_GET);
     }
-    if ($method === 'POST' && in_array($action, ['validate', 'create'], true)) {
+    $formActions = ['validate', 'create', 'validate-update', 'update'];
+    if ($method === 'POST' && in_array($action, $formActions, true)) {
         if (str_starts_with(strtolower($_SERVER['CONTENT_TYPE'] ?? ''), 'multipart/form-data')) {
             // Set by the private upstream's HTTP ingress before PHP collapses duplicate keys.
             match ($_SERVER['HTTP_X_NO9_UPLOAD_CHECK'] ?? '') {
@@ -249,10 +330,17 @@ if (realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === realpath(__FILE__)) {
         if ($action === 'validate') {
             $controller->validate($_POST, $_FILES);
         }
+        if ($action === 'validate-update' || $action === 'update') {
+            $id = positive_integer($_GET['id'] ?? null, 'id');
+            if ($action === 'validate-update') {
+                $controller->validateUpdate($id, $_POST, $_FILES);
+            }
+            $controller->update($id, $_POST, $_FILES);
+        }
         $controller->create($_POST, $_FILES);
     }
     if (($method === 'POST' && in_array($action, ['types', 'suggest-code'], true))
-        || ($method === 'GET' && in_array($action, ['validate', 'create'], true))) {
+        || ($method === 'GET' && in_array($action, $formActions, true))) {
         throw new ApiException(405, 'Phương thức không phù hợp với thao tác.');
     }
     match ($_GET['action'] ?? null) {

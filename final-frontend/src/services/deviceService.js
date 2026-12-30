@@ -3,6 +3,15 @@ import api from './api'
 const endpoint = '/app/controller/device.php'
 
 export default {
+  detail(id, signal) {
+    return api.get(endpoint, { params: { id }, signal })
+  },
+  validateUpdate(id, body, signal) {
+    return api.post(endpoint, body, { params: { action: 'validate-update', id }, signal })
+  },
+  update(id, body, signal) {
+    return api.post(endpoint, body, { params: { action: 'update', id }, signal })
+  },
   search(params) {
     return api.get(endpoint, { params })
   },

@@ -129,8 +129,7 @@ onMounted(() => {
             <td data-label="Khả dụng">{{ device.available_flag ? 'Khả dụng' : 'Đang hỏng' }}</td>
             <td data-label="Tình trạng mượn">{{ device.borrowed ? 'Đang mượn' : 'Đang rảnh' }}</td>
             <td data-label="Thao tác"><template v-if="!device.borrowed">
-              <RouterLink v-if="router.hasRoute('devices-edit')" :to="{ name: 'devices-edit', params: { id: device.id } }">Sửa</RouterLink>
-              <button v-else disabled title="Chờ tích hợp chức năng sửa thiết bị">Sửa</button>
+              <RouterLink :to="{ name: 'devices-edit', params: { id: device.id } }">Sửa</RouterLink>
               <small v-if="device.has_history">Thiết bị đã có lịch sử mượn. Hãy bỏ chọn Khả dụng khi sửa để ngừng cho mượn.</small>
               <button :disabled="device.has_history" @click="pending = device">Xóa</button>
             </template></td>
