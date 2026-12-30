@@ -21,6 +21,15 @@ class DeviceModel
         return $statement->fetchColumn() !== false;
     }
 
+    public function lockTypeForRegistration(int $id): ?array
+    {
+        $statement = $this->db->prepare(
+            'SELECT id, code, name FROM device_types WHERE id = :id LOCK IN SHARE MODE'
+        );
+        $statement->execute(['id' => $id]);
+        return $statement->fetch(PDO::FETCH_ASSOC) ?: null;
+    }
+
     public function maxNumericSuffix(int $typeId): ?int
     {
         $statement = $this->db->prepare(

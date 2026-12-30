@@ -11,8 +11,15 @@ require_once __DIR__ . '/common.php';
 
 class DeviceController
 {
-    public function __construct(private DeviceModel $devices, private DeviceTypeModel $types)
+    private const IMAGE_DIRECTORY = __DIR__ . '/../../web/device';
+
+    private DeviceModel $devices;
+    private DeviceTypeModel $types;
+
+    public function __construct(private PDO $db)
     {
+        $this->devices = new DeviceModel($db);
+        $this->types = new DeviceTypeModel($db);
     }
 
     public function types(): never
@@ -26,6 +33,68 @@ class DeviceController
     {
         $device = $this->validateInput($input, $files);
         json_response(true, 'Thông tin thiết bị hợp lệ.', $device);
+    }
+
+    public function create(array $input, array $files): never
+    {
+        $device = $this->validateInput($input, $files);
+        $fileName = null;
+        $this->db->beginTransaction();
+        try {
+            $type = $this->devices->lockTypeForRegistration($device['device_type_id']);
+            if ($type === null || !str_starts_with($device['code'], $type['code'])) {
+                throw new ApiException(422, 'Vui lòng kiểm tra lại loại thiết bị.', [
+                    'device_type_id' => 'Loại thiết bị đã thay đổi. Hãy chọn lại loại thiết bị.',
+                ]);
+            }
+            $device['device_type'] = $type;
+            try {
+                $id = $this->devices->create($device);
+            } catch (PDOException $error) {
+                if (($error->errorInfo[1] ?? null) === 1062) {
+                    throw new ApiException(422, 'Vui lòng kiểm tra thông tin thiết bị.', [
+                        'code' => 'Mã thiết bị đã tồn tại.',
+                    ]);
+                }
+                throw $error;
+            }
+            $fileName = saveValidatedImage($files['image'], self::IMAGE_DIRECTORY);
+            $this->devices->addImage($id, $fileName);
+        } catch (Throwable $error) {
+            try {
+                if ($this->db->inTransaction()) {
+                    $this->db->rollBack();
+                }
+            } finally {
+                if ($fileName !== null && !deleteImage($fileName, self::IMAGE_DIRECTORY)) {
+                    error_log("Không thể dọn ảnh thiết bị sau rollback: $fileName");
+                }
+            }
+            throw $error;
+        }
+
+        try {
+            $this->db->commit();
+        } catch (Throwable $error) {
+            // A lost commit acknowledgement does not imply that the transaction failed.
+            $rolledBack = false;
+            try {
+                $rolledBack = $this->db->inTransaction() && $this->db->rollBack();
+            } catch (Throwable $rollbackError) {
+                error_log("Không xác minh được rollback thiết bị id=$id: " . $rollbackError->getMessage());
+            }
+            if ($rolledBack) {
+                if (!deleteImage($fileName, self::IMAGE_DIRECTORY)) {
+                    error_log("Không thể dọn ảnh thiết bị sau rollback: $fileName");
+                }
+                throw $error;
+            }
+            error_log("Cần đối chiếu kết quả commit thiết bị id=$id, ảnh=$fileName: " . $error->getMessage());
+            throw new ApiException(503, 'Chưa xác nhận được kết quả lưu. Hãy kiểm tra mã thiết bị trước khi thử lại.');
+        }
+        json_response(true, 'Bạn đã đăng ký thành công thiết bị.', $device + [
+            'id' => $id, 'file_name' => $fileName,
+        ], 201);
     }
 
     private function validateInput(array $input, array $files): array
@@ -112,17 +181,20 @@ if (realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === realpath(__FILE__)) {
     api_init();
     $method = require_method(['GET', 'POST']);
     require_admin();
-    $controller = new DeviceController(new DeviceModel(db()), new DeviceTypeModel(db()));
+    $controller = new DeviceController(db());
     $action = $_GET['action'] ?? null;
-    if ($method === 'POST' && $action === 'validate') {
+    if ($method === 'POST' && in_array($action, ['validate', 'create'], true)) {
         $limit = ini_parse_quantity(ini_get('post_max_size'));
         if ($limit > 0 && (int) ($_SERVER['CONTENT_LENGTH'] ?? 0) > $limit) {
             throw new ApiException(413, 'Dung lượng yêu cầu quá lớn.');
         }
-        $controller->validate($_POST, $_FILES);
+        if ($action === 'validate') {
+            $controller->validate($_POST, $_FILES);
+        }
+        $controller->create($_POST, $_FILES);
     }
     if (($method === 'POST' && in_array($action, ['types', 'suggest-code'], true))
-        || ($method === 'GET' && $action === 'validate')) {
+        || ($method === 'GET' && in_array($action, ['validate', 'create'], true))) {
         throw new ApiException(405, 'Phương thức không phù hợp với thao tác.');
     }
     match ($_GET['action'] ?? null) {
