@@ -20,7 +20,7 @@ module.exports = async function demo({ evaluate, until, cdp, origin, query, name
   await until("q('#device-code')?.value==='MC12AB' && q('figure img')?.naturalWidth>0");
   assert.deepEqual(await evaluate("[q('#device-name').value,q('#device-description').value,q('#device-type').value,q('fieldset input[type=checkbox]').checked]"),
     ['Máy chiếu','Dòng 1\nDòng 2','1',true]);
-  await until("!q('form button') && !q('form input[type=file]') && q('fieldset').disabled");
+  await until("!!q('form button[type=submit]') && !!q('form input[type=file]') && !q('fieldset').disabled");
   // Deliver an obsolete response after switching IDs on the same Vue instance.
   await evaluate(`window.go=p=>{history.pushState({},'',p);dispatchEvent(new PopStateEvent('popstate'))};
     window.originalFetch=window.fetch;window.fetch=async (...args)=>{
@@ -45,6 +45,7 @@ module.exports = async function demo({ evaluate, until, cdp, origin, query, name
   await until("document.querySelector('#device-code')?.value==='MC00ZZ' && !document.querySelector('fieldset input[type=checkbox]').checked");
   await evaluate("document.querySelector('a[href=\"/admin/devices\"]').click()");
   await until("!!document.querySelector('tbody')");
+  await require('./no10-edit-flow.cjs')({ evaluate, until, cdp, origin, query, id: idFor('MC7777') });
   for (const status of [403,401]) {
     await cdp('Network.setCookie',{name,value,url:origin,path:'/'});
     await cdp('Page.navigate',{url:origin+'/admin/devices'});
