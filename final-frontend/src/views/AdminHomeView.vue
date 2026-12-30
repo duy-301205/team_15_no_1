@@ -58,7 +58,7 @@ const menuGroups = [
     key: 'transactions',
     title: 'Lịch sử mượn',
     items: [
-      { key: 'transactions-history', label: 'Xem lịch sử' },
+      { key: 'transactions-history', label: 'Xem lịch sử', to: { name: 'transactions-history' } },
     ],
   },
 ]

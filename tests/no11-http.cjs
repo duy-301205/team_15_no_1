@@ -143,6 +143,9 @@ async function main() {
     assert.deepEqual(names(d.items[0].return_images),['page2.jpg','page2-second.jpg']);
     assert.deepEqual(d.items[1].return_images,[]);
   });
+  if (process.argv.includes('--browser')) {
+    await require('./no11-browser.cjs')({ api, tmp, url:base, admin, user, ready });
+  }
 }
 main().catch(e=>{console.error(e);process.exitCode=1;}).finally(async()=>{
   for (const child of children.reverse()) {
