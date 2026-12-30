@@ -414,6 +414,7 @@ async function main() {
   if (process.argv.includes('--no10')) {
     await require('./no10-detail.cjs')({ query, check, admin, user });
     await require('./no10-update.cjs')({ query, url, admin, user, bin, port, ready, ok });
+    await require('./no10-image.cjs')({ query, url, admin, api, png, ok });
   }
 }
 async function waitExit(child) {

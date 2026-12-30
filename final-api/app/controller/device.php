@@ -63,15 +63,20 @@ class DeviceController
     public function delete(int $id): never
     {
         foreach ($this->devices->deleteUnused($id) as $file) {
-            try {
-                if (!$this->devices->imageReferenced($file) && !deleteImage($file, self::IMAGE_DIRECTORY)) {
-                    error_log("Không thể dọn ảnh thiết bị $id: $file");
-                }
-            } catch (Throwable $error) {
-                error_log("Lỗi dọn ảnh thiết bị $id: " . $error->getMessage());
-            }
+            $this->cleanUnusedImage($id, $file);
         }
         json_response(true, 'Đã xóa thiết bị.', ['id' => $id]);
+    }
+
+    private function cleanUnusedImage(int $id, string $file): void
+    {
+        try {
+            if (!$this->devices->imageReferenced($file) && !deleteImage($file, self::IMAGE_DIRECTORY)) {
+                error_log("Không thể dọn ảnh thiết bị $id: $file");
+            }
+        } catch (Throwable $error) {
+            error_log("Lỗi dọn ảnh thiết bị $id: " . $error->getMessage());
+        }
     }
 
     public function types(): never
@@ -152,24 +157,43 @@ class DeviceController
     public function validateUpdate(int $id, array $input, array $files): never
     {
         $current = $this->editableDevice($id);
-        if (!$current['images']) {
-            throw new ApiException(422, 'Thiết bị cần ít nhất một ảnh.', ['image' => 'Thiết bị chưa có ảnh.']);
-        }
-        $device = $this->validateInput($input, $files, $id);
+        $device = $this->validateInput($input, $files, $id, imageRequired: !$current['images']);
         json_response(true, 'Thông tin thiết bị hợp lệ.', $device + ['id' => $id, 'images' => $current['images']]);
     }
 
     public function update(int $id, array $input, array $files): never
     {
+        $newFile = null;
+        $committing = false;
         $this->db->beginTransaction();
         try {
-            $this->devices->lockForEdit($id);
-            $device = $this->validateInput($input, $files, $id, true);
+            $cover = $this->devices->lockForEdit($id);
+            $device = $this->validateInput($input, $files, $id, true, $cover === null);
             $this->devices->update($id, $device);
+            if (($files['image']['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_OK) {
+                $newFile = saveValidatedImage($files['image'], self::IMAGE_DIRECTORY);
+                if ($cover === null) {
+                    $this->devices->addImage($id, $newFile);
+                } else {
+                    $this->devices->replaceImage((int) $cover['id'], $newFile);
+                }
+            }
+            $committing = true;
             $this->db->commit();
         } catch (Throwable $error) {
-            if ($this->db->inTransaction()) {
-                $this->db->rollBack();
+            try {
+                $rolledBack = $this->db->inTransaction() && $this->db->rollBack();
+            } catch (Throwable $rollbackError) {
+                $rolledBack = false;
+                error_log("Lỗi rollback thiết bị $id: " . $rollbackError->getMessage());
+            }
+            if ($newFile !== null && $rolledBack) {
+                $this->cleanUnusedImage($id, $newFile);
+            } elseif ($newFile !== null) {
+                error_log("Cần đối chiếu ảnh thiết bị $id: $newFile");
+            }
+            if ($committing && !$rolledBack) {
+                throw new ApiException(503, 'Chưa xác nhận được kết quả lưu. Hãy tải lại thiết bị.');
             }
             if ($error instanceof PDOException && ($error->errorInfo[1] ?? null) === 1062) {
                 throw new ApiException(422, 'Vui lòng kiểm tra mã thiết bị.', ['code' => 'Mã thiết bị đã tồn tại.']);
@@ -179,10 +203,13 @@ class DeviceController
             }
             throw $error;
         }
+        if ($newFile !== null && $cover !== null) {
+            $this->cleanUnusedImage($id, $cover['file_name']);
+        }
         json_response(true, 'Đã cập nhật thông tin thiết bị.', ['id' => $id]);
     }
 
-    private function validateInput(array $input, array $files, ?int $editingId = null, bool $lockType = false): array
+    private function validateInput(array $input, array $files, ?int $editingId = null, bool $lockType = false, bool $imageRequired = true): array
     {
         $errors = [];
         $id = filter_var($input['device_type_id'] ?? null, FILTER_VALIDATE_INT, [
@@ -227,14 +254,10 @@ class DeviceController
         if (!in_array($flag, ['0', '1'], true)) {
             $errors['available_flag'] = 'Khả dụng chỉ nhận giá trị 0 hoặc 1.';
         }
-        if ($editingId !== null) {
-            if ($files) {
-                $errors['image'] = 'Chỉ cập nhật thông tin, hãy giữ nguyên ảnh hiện tại.';
-            }
-        } elseif (array_diff_key($files, ['image' => true]) || is_array($files['image']['error'] ?? null)) {
+        if (array_diff_key($files, ['image' => true]) || is_array($files['image']['error'] ?? null)) {
             $errors['image'] = 'Chỉ được chọn một ảnh thiết bị.';
         } else {
-            $error = validateImage($files['image'] ?? null, IMAGE_MAX_BYTES, true, 'Ảnh thiết bị');
+            $error = validateImage($files['image'] ?? null, IMAGE_MAX_BYTES, $imageRequired, 'Ảnh thiết bị');
             if ($error !== null) {
                 $errors['image'] = $error;
             }

@@ -133,7 +133,7 @@ class DeviceModel
         return $statement->fetchColumn() !== false;
     }
 
-    public function lockForEdit(int $id): void
+    public function lockForEdit(int $id): ?array
     {
         $device = $this->db->prepare('SELECT id FROM devices WHERE id=? FOR UPDATE');
         $device->execute([$id]);
@@ -145,11 +145,15 @@ class DeviceModel
         if ($loan->fetchColumn()) {
             throw new ApiException(409, 'Thiết bị đang được mượn, không thể sửa.');
         }
-        $image = $this->db->prepare('SELECT id FROM device_images WHERE device_id=? LIMIT 1 FOR UPDATE');
+        $image = $this->db->prepare('SELECT id, file_name FROM device_images WHERE device_id=? ORDER BY sort_order, id LIMIT 1 FOR UPDATE');
         $image->execute([$id]);
-        if (!$image->fetchColumn()) {
-            throw new ApiException(422, 'Thiết bị cần ít nhất một ảnh.', ['image' => 'Thiết bị chưa có ảnh.']);
-        }
+        return $image->fetch(PDO::FETCH_ASSOC) ?: null;
+    }
+
+    public function replaceImage(int $imageId, string $name): void
+    {
+        $statement = $this->db->prepare('UPDATE device_images SET file_name=? WHERE id=?');
+        $statement->execute([$name, $imageId]);
     }
 
     public function update(int $id, array $device): void
