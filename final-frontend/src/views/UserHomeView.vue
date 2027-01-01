@@ -2,6 +2,7 @@
 import { ref } from 'vue'
 import AppHeader from '@/components/AppHeader.vue'
 
+const props = defineProps({ profilePending: Boolean })
 const noticeMessage = ref('')
 
 // Khung menu User tại checkpoint T2; các màn hình nghiệp vụ sẽ được tích hợp ở các giai đoạn tiếp theo.
@@ -32,7 +33,11 @@ function handlePendingFeature(label) {
     <AppHeader @profile-click="handlePendingFeature('Hồ sơ')" />
 
     <main class="page-main">
-      <section class="card" aria-labelledby="user-home-heading">
+      <section v-if="props.profilePending" class="card">
+        <h1 class="card-title">Hồ sơ</h1>
+        <p>Chức năng Hồ sơ sẽ được tích hợp ở chặng T5.</p>
+      </section>
+      <section v-else class="card" aria-labelledby="user-home-heading">
         <div class="card-header">
           <div>
             <h1 id="user-home-heading" class="card-title">TRANG CHỦ (USER)</h1>

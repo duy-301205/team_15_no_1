@@ -50,6 +50,22 @@ php -S 127.0.0.1:8000 -t final-api
 
 Backend sẽ chạy tại: `http://127.0.0.1:8000`
 
+Để gửi thư đăng ký No13, chạy `composer install --working-dir=final-api` từ thư mục gốc.
+Sao chép `.env.example` thành `.env` ở thư mục gốc, ngang hàng với `final-api`.
+Mẫu có sẵn máy chủ Gmail và STARTTLS. Điền cùng địa chỉ Gmail vào `MAIL_FROM`,
+`MAIL_SMTP_USERNAME` và điền mật khẩu ứng dụng vào `MAIL_SMTP_PASSWORD` (bỏ dấu cách).
+`.env` được Git bỏ qua. Biến đã đặt trong terminal có ưu tiên hơn giá trị trong tệp.
+
+| Biến | Giá trị |
+| --- | --- |
+| `MAIL_FROM` | Địa chỉ gửi được dịch vụ SMTP cho phép |
+| `MAIL_SMTP_HOST` | Máy chủ SMTP |
+| `MAIL_SMTP_PORT` | Cổng SMTP, mặc định 587 với STARTTLS, 465 với TLS ngay khi kết nối hoặc 25 với relay |
+| `MAIL_SMTP_USERNAME`, `MAIL_SMTP_PASSWORD` | Tài khoản và mật khẩu SMTP nếu dịch vụ yêu cầu xác thực |
+| `MAIL_SMTP_ENCRYPTION` | `tls` cho STARTTLS, `ssl` cho TLS ngay khi kết nối. Mặc định STARTTLS khi có tài khoản SMTP |
+| `APP_API_BASE_URL` | URL backend trong liên kết kích hoạt, mặc định `http://localhost:8000` |
+| `APP_FRONTEND_BASE_URL` | URL Vue để mở màn hình kích hoạt, mặc định `http://localhost:5173` |
+
 ---
 
 ## 4. Chạy Frontend (Vue + Vite)

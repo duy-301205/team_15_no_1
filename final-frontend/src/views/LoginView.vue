@@ -188,6 +188,9 @@ async function handleSubmit() {
             <button type="submit" class="btn btn-primary btn-block" :disabled="isSubmitting">
               {{ isSubmitting ? 'Đang đăng nhập...' : 'Đăng nhập' }}
             </button>
+            <p class="login-register">
+              Chưa có tài khoản? <RouterLink :to="{ name: 'register' }">Đăng ký</RouterLink>
+            </p>
           </div>
         </form>
       </section>
@@ -244,6 +247,17 @@ async function handleSubmit() {
 
 .login-actions {
   margin-top: var(--space-5);
+}
+
+.login-register {
+  margin: var(--space-4) 0 0;
+  color: var(--color-text-muted);
+  text-align: center;
+}
+
+.login-register a {
+  font-weight: 600;
+  text-underline-offset: 0.18em;
 }
 
 .password-field {
