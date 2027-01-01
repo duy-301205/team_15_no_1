@@ -66,6 +66,20 @@ Mẫu có sẵn máy chủ Gmail và STARTTLS. Điền cùng địa chỉ Gmail 
 | `APP_API_BASE_URL` | URL backend trong liên kết kích hoạt, mặc định `http://localhost:8000` |
 | `APP_FRONTEND_BASE_URL` | URL Vue để mở màn hình kích hoạt, mặc định `http://localhost:5173` |
 
+### Chạy lại kiểm thử No13–No14
+
+Sau khi khởi động MariaDB với schema của dự án và chạy Composer install, dùng Python 3
+chạy lệnh sau từ thư mục gốc:
+
+```sh
+python tests/registration_activation.py
+```
+
+Script tự chạy hai tiến trình PHP và SMTP giả lập trên các cổng cục bộ, tạo tài khoản thử
+trong MariaDB rồi dọn tài khoản và ảnh thử. Nó kiểm tra thời điểm commit so với lúc SMTP nhận
+thư, kích hoạt và đăng nhập, đăng ký lại giữ ID, token sai/hết hạn/đã dùng, kích hoạt đồng thời
+và hoàn tác dữ liệu khi gửi thư lỗi. Script dùng relay thử riêng kể cả khi máy có cấu hình Gmail.
+
 ---
 
 ## 4. Chạy Frontend (Vue + Vite)

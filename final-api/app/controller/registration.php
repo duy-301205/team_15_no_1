@@ -53,7 +53,8 @@ function validate_registration(array $input, ?array $avatar): array
 function registration_existing_user(PDO $db, string $email, bool $lock = false): ?array
 {
     $query = $db->prepare(
-        'SELECT id, avatar, (status = 0 AND created < NOW() - INTERVAL 1 DAY) AS replaceable
+        'SELECT id, password, name, avatar, introduction, activation_token, token_expired,
+                created, updated, (status = 0 AND created < NOW() - INTERVAL 1 DAY) AS replaceable
          FROM users WHERE email = ?' . ($lock ? ' FOR UPDATE' : '')
     );
     $query->execute([$email]);
@@ -73,9 +74,6 @@ function register_user(PDO $db, array $values, ?array $avatar): void
     $db->beginTransaction();
     try {
         $oldUser = registration_existing_user($db, $values['email'], true);
-        if ($oldUser) {
-            $db->prepare('DELETE FROM users WHERE id = ?')->execute([$oldUser['id']]);
-        }
         if (($avatar['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_OK) {
             $directory = REGISTRATION_AVATAR_DIRECTORY;
             if (!is_dir($directory) && !@mkdir($directory, 0755, true) && !is_dir($directory)) {
@@ -89,35 +87,30 @@ function register_user(PDO $db, array $values, ?array $avatar): void
             $avatarName = $name;
         }
 
-        $insert = $db->prepare(
-            'INSERT INTO users (email, password, name, avatar, status, activation_token, token_expired, introduction)
-             VALUES (?, ?, ?, ?, 0, ?, NOW() + INTERVAL 24 HOUR, ?)'
-        );
-        $insert->execute([
-            $values['email'],
+        $details = [
             password_hash($values['password'], PASSWORD_ARGON2ID),
             $values['name'],
             $avatarName,
             $token,
             $values['introduction'],
-        ]);
-
-        $baseUrl = rtrim(app_config('APP_API_BASE_URL', 'http://localhost:8000'), '/');
-        $link = $baseUrl . '/user/activate.php?token=' . $token;
-        $body = "Xin chào {$values['name']},\n"
-            . "Bạn vừa đăng ký tài khoản bằng email này. Bấm vào liên kết sau để kích hoạt "
-            . "(hiệu lực 24 giờ; quá hạn tài khoản sẽ bị xóa):\n"
-            . $link . "\nNếu bạn không đăng ký, hãy bỏ qua email này.";
-        try {
-            $sent = send_app_mail($values['email'], '[Quản lý mượn trả thiết bị] Kích hoạt tài khoản', $body);
-        } catch (Throwable $error) {
-            error_log($error->getMessage());
-            $sent = false;
+        ];
+        if ($oldUser) {
+            $userId = $oldUser['id'];
+            $update = $db->prepare(
+                'UPDATE users SET password = ?, name = ?, avatar = ?, activation_token = ?,
+                 introduction = ?, token_expired = NOW() + INTERVAL 24 HOUR, created = NOW()
+                 WHERE id = ?'
+            );
+            $update->execute([...$details, $userId]);
+        } else {
+            $insert = $db->prepare(
+                'INSERT INTO users (email, password, name, avatar, status, activation_token, introduction, token_expired)
+                 VALUES (?, ?, ?, ?, 0, ?, ?, NOW() + INTERVAL 24 HOUR)'
+            );
+            $insert->execute([$values['email'], ...$details]);
+            $userId = (int) $db->lastInsertId();
         }
-        if (!$sent) {
-            error_log('Không gửi được email kích hoạt tài khoản.');
-            throw new ApiException(500, 'Không gửi được email kích hoạt, vui lòng thử lại sau.');
-        }
+        // SMTP chỉ nhận link sau khi token đã được lưu và các kết nối khác có thể đọc.
         $db->commit();
     } catch (Throwable $error) {
         if ($db->inTransaction()) {
@@ -133,9 +126,55 @@ function register_user(PDO $db, array $values, ?array $avatar): void
         throw $error;
     }
 
+    $baseUrl = rtrim(app_config('APP_API_BASE_URL', 'http://localhost:8000'), '/');
+    $link = $baseUrl . '/user/activate.php?token=' . $token;
+    $body = "Xin chào {$values['name']},\n"
+        . "Bạn vừa đăng ký tài khoản bằng email này. Bấm vào liên kết sau để kích hoạt trong vòng 24 giờ:\n"
+        . $link . "\nNếu liên kết đã hết hạn, vui lòng đăng ký lại bằng cùng địa chỉ email.\n"
+        . "Nếu bạn không đăng ký, hãy bỏ qua email này.";
+    try {
+        $sent = send_app_mail($values['email'], '[Quản lý mượn trả thiết bị] Kích hoạt tài khoản', $body);
+    } catch (Throwable $error) {
+        error_log($error->getMessage());
+        $sent = false;
+    }
+    if (!$sent) {
+        // Chỉ hoàn tác phiên đăng ký đang chờ mang đúng token vừa lưu.
+        try {
+            if (undo_pending_registration($db, $userId, $token, $oldUser) && $avatarName !== '') {
+                deleteImage($avatarName, REGISTRATION_AVATAR_DIRECTORY);
+            }
+        } catch (Throwable $error) {
+            error_log('Không thể hoàn tác đăng ký sau lỗi gửi thư: ' . $error->getMessage());
+        }
+        error_log('Không gửi được email kích hoạt tài khoản.');
+        throw new ApiException(500, 'Không gửi được email kích hoạt, vui lòng thử lại sau.');
+    }
+
     if (!empty($oldUser['avatar'])) {
         deleteImage($oldUser['avatar'], REGISTRATION_AVATAR_DIRECTORY);
     }
+}
+
+function undo_pending_registration(PDO $db, int $userId, string $token, ?array $oldUser): bool
+{
+    if ($oldUser === null) {
+        $delete = $db->prepare('DELETE FROM users WHERE id = ? AND status = 0 AND activation_token = ?');
+        $delete->execute([$userId, $token]);
+        return $delete->rowCount() === 1;
+    }
+
+    $restore = $db->prepare(
+        'UPDATE users SET password = ?, name = ?, avatar = ?, introduction = ?,
+         activation_token = ?, token_expired = ?, created = ?, updated = ?
+         WHERE id = ? AND status = 0 AND activation_token = ?'
+    );
+    $restore->execute([
+        $oldUser['password'], $oldUser['name'], $oldUser['avatar'], $oldUser['introduction'],
+        $oldUser['activation_token'], $oldUser['token_expired'], $oldUser['created'], $oldUser['updated'],
+        $userId, $token,
+    ]);
+    return $restore->rowCount() === 1;
 }
 
 api_init();
