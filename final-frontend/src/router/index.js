@@ -19,6 +19,17 @@ const routes = [
     meta: { guestOnly: true },
   },
   {
+    path: '/register',
+    name: 'register',
+    component: () => import('@/views/RegisterView.vue'),
+    meta: { guestOnly: true },
+  },
+  {
+    path: '/activate',
+    name: 'activate',
+    component: () => import('@/views/ActivateView.vue'),
+  },
+  {
     path: '/admin',
     name: 'admin-home',
     component: AdminHomeView,
@@ -46,6 +57,13 @@ const routes = [
     path: '/user',
     name: 'user-home',
     component: UserHomeView,
+    meta: { requiresAuth: true, role: 'user' },
+  },
+  {
+    path: '/user/profile',
+    name: 'user-profile',
+    component: UserHomeView,
+    props: { profilePending: true },
     meta: { requiresAuth: true, role: 'user' },
   },
   {
@@ -112,6 +130,9 @@ router.beforeEach(async (to) => {
     isAuthenticated.value &&
     to.query.reason !== 'forbidden'
   ) {
+    if (to.name === 'register' && role.value === 'user') {
+      return { name: 'user-profile' }
+    }
     return getHomePathByRole(role.value)
   }
 
