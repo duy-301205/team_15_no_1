@@ -56,9 +56,46 @@ final class AuthController
     }
 }
 
+function request_password_reset(): never
+{
+    $input = read_json_body();
+    auth_init();
+    $now = time();
+    $attempts = array_filter(
+        $_SESSION['password_reset_attempts'] ?? [],
+        static fn (int $timestamp): bool => $timestamp > $now - 600
+    );
+    if (count($attempts) >= 5) {
+        session_write_close();
+        throw new ApiException(429, 'Vui lòng thử lại sau.');
+    }
+    $attempts[] = $now;
+    $_SESSION['password_reset_attempts'] = $attempts;
+    session_write_close();
+
+    $email = is_string($input['email'] ?? null) ? trim($input['email']) : '';
+    $error = match (true) {
+        $email === '' => 'Hãy nhập email.',
+        !filter_var($email, FILTER_VALIDATE_EMAIL) => 'Email không đúng định dạng.',
+        default => null,
+    };
+    if ($error !== null) {
+        throw new ApiException(422, 'Vui lòng kiểm tra email.', ['email' => $error]);
+    }
+
+    (new UserModel(db()))->requestPasswordReset($email);
+    json_response(
+        true,
+        'Đã ghi nhận yêu cầu. Nếu email đã đăng ký, mật khẩu mới sẽ được gửi tới email sau khi quản trị viên xác nhận.'
+    );
+}
+
 if (realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE__) {
     api_init();
     switch ($_GET['action'] ?? '') {
+        case 'request-password-reset':
+            require_method(['POST']);
+            request_password_reset();
         case 'login':
             require_method(['POST']);
             $input = read_json_body();

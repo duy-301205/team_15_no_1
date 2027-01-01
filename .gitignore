@@ -14,6 +14,9 @@ Thumbs.db
 *.log
 /final-api/vendor/
 
+# Local test scripts
+/tests/
+
 # Uploaded files (keep directory placeholders)
 /final-api/web/avatar/*
 /final-api/web/borrow/*

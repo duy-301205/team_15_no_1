@@ -19,6 +19,11 @@ const routes = [
     meta: { guestOnly: true },
   },
   {
+    path: '/forgot-password',
+    name: 'forgot-password',
+    component: () => import('@/views/ForgotPasswordView.vue'),
+  },
+  {
     path: '/register',
     name: 'register',
     component: () => import('@/views/RegisterView.vue'),
@@ -33,6 +38,12 @@ const routes = [
     path: '/admin',
     name: 'admin-home',
     component: AdminHomeView,
+    meta: { requiresAuth: true, role: 'admin' },
+  },
+  {
+    path: '/admin/users',
+    name: 'users-search',
+    component: () => import('@/views/UserManagementView.vue'),
     meta: { requiresAuth: true, role: 'admin' },
   },
   {
