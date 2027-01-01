@@ -11,7 +11,7 @@ const menuGroups = [
     key: 'users',
     title: 'Quản lý user',
     items: [
-      { key: 'users-search', label: 'Tìm kiếm' },
+      { key: 'users-search', label: 'Tìm kiếm', to: { name: 'users-search' } },
     ],
   },
   {

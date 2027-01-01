@@ -184,6 +184,9 @@ async function handleSubmit() {
             </div>
           </div>
 
+          <div class="forgot-link">
+            <RouterLink :to="{ name: 'forgot-password' }">Quên mật khẩu?</RouterLink>
+          </div>
           <div class="login-actions">
             <button type="submit" class="btn btn-primary btn-block" :disabled="isSubmitting">
               {{ isSubmitting ? 'Đang đăng nhập...' : 'Đăng nhập' }}
@@ -247,6 +250,11 @@ async function handleSubmit() {
 
 .login-actions {
   margin-top: var(--space-5);
+}
+
+.forgot-link {
+  margin-top: var(--space-3);
+  text-align: right;
 }
 
 .login-register {
